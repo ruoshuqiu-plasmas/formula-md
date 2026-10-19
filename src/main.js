@@ -536,6 +536,9 @@ function createWindow() {
     backgroundColor: process.platform === 'darwin' && !nativeTheme.prefersReducedTransparency && !nativeTheme.shouldUseHighContrastColors ? '#00000000' : Settings.resolve(settingsState, nativeTheme.shouldUseDarkColors).colors.chrome,
     ...(process.platform === 'darwin'
       ? {
+          // Native AppKit glass sits behind the web view. Declare transparency
+          // at creation so Chromium preserves alpha when hover layers animate.
+          transparent: Boolean(nativeUI),
           titleBarStyle: nativeUI ? 'default' : 'hiddenInset',
           ...(nativeUI ? {} : { trafficLightPosition: { x: 18, y: 17 } }),
           ...(nativeUI ? {} : { vibrancy: 'under-window' }),

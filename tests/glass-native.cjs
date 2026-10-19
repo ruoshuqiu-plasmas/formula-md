@@ -34,6 +34,11 @@ async function captureWindow(window, name) {
     if (window.isFocused()) break;
   }
   assert.equal(window.isFocused(), true, 'Desktop capture requires the test window to be focused');
+  const capture = await desktopFrame(window);
+  fs.writeFileSync(path.join(output, `${name}.png`), capture.image.toPNG());
+  return capture;
+}
+async function desktopFrame(window) {
   const bounds = window.getBounds();
   const display = screen.getDisplayMatching(bounds);
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: display.size.width * display.scaleFactor, height: display.size.height * display.scaleFactor } });
@@ -41,13 +46,73 @@ async function captureWindow(window, name) {
   assert.ok(source && !source.thumbnail.isEmpty());
   const scale = source.thumbnail.getSize().width / display.size.width;
   const crop = source.thumbnail.crop({ x: Math.round((bounds.x - display.bounds.x) * scale), y: Math.round((bounds.y - display.bounds.y) * scale), width: Math.round(bounds.width * scale), height: Math.round(bounds.height * scale) });
-  fs.writeFileSync(path.join(output, `${name}.png`), crop.toPNG());
   return { image: crop, scale };
 }
 function pixel(capture, x, y) {
   return [...capture.image.crop({ x: Math.round(x * capture.scale), y: Math.round(y * capture.scale), width: 1, height: 1 }).toBitmap().subarray(0, 3)];
 }
 const difference = (left, right) => left.reduce((sum, value, i) => sum + Math.abs(value - right[i]), 0);
+async function checkHoverComposition(window, run, theme) {
+  await run(`window.formulaMD.writeSettings({theme:${JSON.stringify(theme)},chromeOpacity:0})`);
+  await run("document.body.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:800,clientY:400})); true");
+  await pause(800);
+  const baseline = await captureWindow(window, `hover-${theme}-rest`);
+  const bounds = window.getBounds();
+  const points = await run(`['.document-tab.active','.document-tab:not(.active)','#addTabButton'].map(selector => {
+    const r = document.querySelector(selector).getBoundingClientRect();
+    return {x:r.x,y:Math.round(r.y+r.height/2),width:r.width};
+  })`);
+  // Sample sidebar and document pixels, well outside the animated tab strip.
+  // A screenshot taken only after transitions settle misses the whole-window flash.
+  function sample(capture) {
+    const bitmap = capture.image.resize({width:bounds.width,height:bounds.height}).toBitmap();
+    const colors = [];
+    for (let y = 160; y < bounds.height - 60; y += 30) {
+      for (let x = 30; x < bounds.width - 30; x += 30) {
+        const offset = (y * bounds.width + x) * 4;
+        colors.push(...bitmap.subarray(offset, offset + 3));
+      }
+    }
+    return colors;
+  }
+  const reference = sample(baseline);
+  const frames = [];
+  let tick = 0;
+  await run('window.glassQaAllowPointerInput = true');
+  const timer = setInterval(() => {
+    const phase = Math.floor(tick / 30) % 5;
+    const point = points[phase === 3 ? 0 : phase];
+    window.webContents.sendInputEvent(point
+      ? {type:'mouseMove',x:Math.round(point.x + 3 + (point.width - 6) * (tick % 30) / 29),y:point.y}
+      : {type:'mouseMove',x:800,y:400});
+    tick++;
+  }, 16);
+  let sawTracking = false;
+  try {
+    const started = Date.now();
+    while (Date.now() - started < 3500) {
+      const capture = await desktopFrame(window);
+      const colors = sample(capture);
+      let maximumDifference = 0;
+      for (let i = 0; i < colors.length; i += 3) {
+        maximumDifference = Math.max(maximumDifference, difference(colors.slice(i, i + 3), reference.slice(i, i + 3)));
+      }
+      sawTracking ||= await run("Boolean(elements.tabBar.querySelector('.glass-tracking .glass-reflection'))");
+      frames.push({ms:Date.now() - started,maximumDifference});
+      if (maximumDifference > 6) fs.writeFileSync(path.join(output, `hover-${theme}-flash-${frames.length}.png`), capture.image.toPNG());
+    }
+  } finally {
+    clearInterval(timer);
+    window.webContents.sendInputEvent({type:'mouseMove',x:800,y:400});
+    await run('window.glassQaAllowPointerInput = false');
+  }
+  fs.writeFileSync(path.join(output, `hover-${theme}-frames.json`), JSON.stringify({theme,sawTracking,frames}, null, 2));
+  assert.equal(window.isFocused(), true, 'Hover capture must retain window focus');
+  assert.equal(sawTracking, true, 'Hover capture must exercise real pointer-driven glass effects');
+  assert.ok(frames.length >= 20, 'Hover capture must cover the transitions with continuous frames');
+  assert.ok(frames.every(frame => frame.maximumDifference <= 6), `Whole-window transparency flashed during ${theme} tab hover; see hover-${theme}-frames.json`);
+  checks.push(`Continuous desktop frames preserve whole-window transparency during ${theme} tab hover`);
+}
 app.on('browser-window-created', (_event, window) => {
   if (mainWindow) return;
   mainWindow = window;
@@ -92,7 +157,7 @@ app.on('browser-window-created', (_event, window) => {
       await run(`window.glassQaEmulatePreferences = ${Boolean(emulatePreferences)};
         window.formulaMD.onAppearanceChanged(appearance=>applyAppearance({...appearance,active:true,
           ...(window.glassQaEmulatePreferences ? {reducedMotion:false,reducedTransparency:false,highContrast:false} : {})}));
-        for(const type of ['pointermove','pointerleave','pointerdown','pointerup','blur']) window.addEventListener(type,event=>{if(event.isTrusted)event.stopImmediatePropagation();},true); true`);
+        for(const type of ['pointermove','pointerleave','pointerdown','pointerup','blur']) window.addEventListener(type,event=>{if(event.isTrusted && !window.glassQaAllowPointerInput)event.stopImmediatePropagation();},true); true`);
       assert.equal(await run('currentAppearance.nativeUI'), true);
       assert.equal(JSON.parse(bridge.diagnostics()).windowBackdrop.attached, true);
       checks.push('Shared native diffusion and clear glass are attached');
@@ -222,6 +287,8 @@ app.on('browser-window-created', (_event, window) => {
       assert.ok(samples[1].pageDifference < samples[2].pageDifference, JSON.stringify(samples));
       fs.writeFileSync(path.join(output, 'transparency-pixels.json'), JSON.stringify(samples, null, 2));
       checks.push('Desktop composition proves stronger chrome transparency and a gently translucent document');
+      for (const theme of ['light', 'dark']) await checkHoverComposition(window, run, theme);
+      await run("window.formulaMD.writeSettings({theme:'light'})");
       await backdropColor('linear-gradient(100deg,#c43662 0 24%,#245dba 24% 49%,#3ba35b 49% 74%,#daa728 74%)');
       for (const palette of await run('Object.keys(window.AppearanceSettings.palettes)')) {
         await run(`window.formulaMD.writeSettings({palette:${JSON.stringify(palette)}})`);
