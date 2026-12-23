@@ -52,6 +52,20 @@ app.on('browser-window-created', (_event, created) => {
       const initial = created.getBounds();
       const workArea = screen.getDisplayMatching(initial).workArea;
       const geometry = () => JSON.parse(input.geometry(created.getNativeWindowHandle()));
+      const checkWindowButtons = () => {
+        const { controls, titlebarHeight } = geometry();
+        const buttons = controls.filter(control => control.id === 'window-button');
+        assert.equal(buttons.length, 3, 'Close, minimize and zoom buttons must exist');
+        let right = 0;
+        for (const { rect, visible, enabled, hit } of buttons) {
+          assert.ok(visible && enabled && hit, JSON.stringify(buttons));
+          assert.ok(rect.x >= right && rect.width > 0 && rect.height > 0 &&
+            rect.y >= 0 && rect.y + rect.height <= titlebarHeight, JSON.stringify(rect));
+          right = rect.x + rect.width;
+        }
+      };
+      checkWindowButtons();
+      checks.push('All three standard window buttons are visible, enabled and receive clicks');
       const chromePoint = (minimumX = 180) => {
         const layout = geometry();
         const y = layout.titlebarHeight / 2;
@@ -80,6 +94,7 @@ app.on('browser-window-created', (_event, created) => {
       assert.equal(created.isMaximized(), true, 'Titlebar double-click must maximize');
       assert.deepEqual(created.getBounds(), workArea, 'Zoom fills the display work area');
       assert.equal(created.isFullScreen(), false);
+      checkWindowButtons();
       frames.push({ initial, maximized: created.getBounds() });
       checks.push('Titlebar double-click fills the work area without entering fullscreen');
       await click();
@@ -107,6 +122,7 @@ app.on('browser-window-created', (_event, created) => {
       assert.equal(created.isMinimized(), true);
       created.restore(); await pause(600);
       assert.deepEqual(created.getBounds(), initial);
+      checkWindowButtons();
       checks.push('Minimize preference sends the window to the Dock');
       setAction('Maximize');
       for (const { id, rect } of geometry().controls) {

@@ -1,6 +1,11 @@
-# Formula MD 2.2.0
+# Formula MD 2.2.1
 
 Formula MD 是面向 macOS 和 Windows 的 Markdown + LaTeX 阅读器／编辑器。Markdown、代码高亮和 MathJax 数学排版全部在本机完成；网络图片默认关闭，可在设置中单独开启。
+
+## 2.2.1 更新
+
+- 修复 Mac 合盖休眠后，唤醒时文档监听可能导致应用崩溃的问题。外部编辑器替换文件后仍能自动刷新，未保存的编辑会保留。macOS 每 750 毫秒检查一次文件状态，外部修改通常在约一秒内显示。
+- 修复 macOS 26 及以上版本中透明窗口左上角的关闭、最小化和缩放按钮消失的问题。保留原生玻璃效果，并修复鼠标经过标签页时整窗透明度闪烁的问题。
 
 ## 2.2.0 更新
 
@@ -79,7 +84,7 @@ macOS 原生界面使用三个 clear 玻璃按钮组，标签、目录及最近�
 
 界面检查的报告、截图和 PDF 位于 `dist/qa-v2/`；性能样本位于 `dist/glass-qa/`。检查不使用真实用户会话，CI 覆盖 macOS 26、macOS 15 和 Windows x64。性能数据仅代表所用机器和短时样本。
 
-2.2.0 的 macOS 发布包沿用未进行 Developer ID 签名与公证的方式，首次运行可能出现系统提示。Release 同时提供安装包、blockmap 和 SHA-256 校验清单。
+[下载 Formula MD 2.2.1](https://github.com/ruoshuqiu-plasmas/formula-md/releases/tag/v2.2.1)。macOS 发布包未进行 Developer ID 签名或 Apple 公证，Windows 安装程序未签名，首次运行可能出现系统提示。Release 同时提供安装包、blockmap 和 SHA-256 校验清单。
 
 ## 实现边界
 

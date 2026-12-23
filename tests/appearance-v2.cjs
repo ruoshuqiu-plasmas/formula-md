@@ -1,5 +1,5 @@
 // Isolated end-to-end checks; never use or alter the user's profile/documents.
-const { app, BrowserWindow, nativeTheme, dialog, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, nativeTheme, dialog, clipboard, nativeImage, powerMonitor } = require('electron');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -23,6 +23,56 @@ let testWindow, server;
 let requests = 0;
 let finished = false;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function checkMacDocumentWatch(run, wait) {
+  const file = path.join(profile, '休眠恢复.md');
+  fs.writeFileSync(file, '# 初始内容');
+  const nativeWatch = fs.watch;
+  let nativeCalls = 0;
+  fs.watch = function (target, ...args) {
+    if (target === file) nativeCalls++;
+    return nativeWatch(target, ...args);
+  };
+  try {
+    await run(`window.formulaMD.openRecent(${JSON.stringify(file)}).then(openDocument)`);
+    assert.equal(nativeCalls, 0, 'macOS documents must not create a kqueue file watcher');
+    await run(`window.watchUpdates = [];
+      window.formulaMD.onDocumentChanged(doc => {
+        if (doc.path === ${JSON.stringify(file)}) window.watchUpdates.push(doc.content);
+      }); true`);
+    powerMonitor.emit('suspend');
+    fs.writeFileSync(file + '.tmp', '# 唤醒后替换');
+    fs.renameSync(file + '.tmp', file);
+    powerMonitor.emit('resume');
+    await wait("elements.sourceEditor.value === '# 唤醒后替换'");
+    await run(`setEditMode(true);
+      elements.sourceEditor.value = '未保存草稿';
+      elements.sourceEditor.dispatchEvent(new Event('input', { bubbles: true }))`);
+    fs.writeFileSync(file, '# 再次更新');
+    await wait("window.watchUpdates.includes('# 再次更新')");
+    assert.equal(await run("activeTab().dirty && elements.sourceEditor.value === '未保存草稿'"), true);
+    await run('saveDocument()');
+    assert.equal(fs.readFileSync(file, 'utf8'), '未保存草稿');
+    // Pause this isolated main loop past the old 1.2 s self-save window.
+    powerMonitor.emit('suspend');
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1400);
+    powerMonitor.emit('resume');
+    await pause(1100);
+    assert.deepEqual(await run('window.watchUpdates'), ['# 唤醒后替换', '# 再次更新']);
+    await run(`elements.sourceEditor.value = '再保存';
+      elements.sourceEditor.dispatchEvent(new Event('input', { bubbles: true }));
+      saveDocument()`);
+    fs.writeFileSync(file, '# 外部改写');
+    await wait("elements.sourceEditor.value === '# 外部改写'");
+    await run('closeTab()');
+    assert.equal(nativeCalls, 0);
+    checks.push('macOS avoids native file watches, reloads a replaced file after simulated wake and preserves dirty edits');
+    checks.push('A delayed self-save is ignored while an immediate external edit is reloaded');
+  } finally {
+    fs.watch = nativeWatch;
+  }
+}
+
 const timeout = setTimeout(() => finish(new Error('UI tests timed out')), 150000);
 function finish(error) {
   if (finished) return;
@@ -49,6 +99,7 @@ app.on('browser-window-created', (_event, window) => {
       await run('window.MathJax.startup.promise.then(() => true)');
       await wait('Boolean(currentAppearance)');
       await check('Migrates existing palette without resetting it', "currentAppearance.palette === 'cloud-saas'");
+      if (process.platform === 'darwin') await checkMacDocumentWatch(run, wait);
       await check('Windows drive image addresses survive sanitization for the controlled resolver', `(() => {
         const html = window.DOMPurify.sanitize(markdown.render('![drive](<C:%5Cimages%5Ctest.png>)'));
         const template = document.createElement('template'); template.innerHTML = html;

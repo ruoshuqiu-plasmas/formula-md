@@ -4,7 +4,7 @@
 
 ## 项目概览
 
-Formula MD 是一个面向 macOS 和 Windows 的**离线** Markdown + LaTeX 阅读器/编辑器（Electron 应用，版本 2.2.0）。核心能力：用 MathJax 排版数学公式，并在 Markdown 解析前保护公式源码，避免下划线、星号和反斜杠被 Markdown 语法提前改写。
+Formula MD 是一个面向 macOS 和 Windows 的**离线** Markdown + LaTeX 阅读器/编辑器（Electron 应用，版本 2.2.1）。核心能力：用 MathJax 排版数学公式，并在 Markdown 解析前保护公式源码，避免下划线、星号和反斜杠被 Markdown 语法提前改写。
 
 主要功能：
 
@@ -63,7 +63,7 @@ dist/             # 打包产物
 
 - 单窗口应用；启动时 `app.setName('Formula MD')`，避免开发期共享 user-data 目录
 - 只允许打开/保存 `.md`、`.markdown`、`.mdown`、`.mkd`、`.txt`，单文件上限 **20 MB**
-- `fs.watch` 监听打开的文档（180 ms 防抖），保存时通过 `ignoreWatchUntil` 抑制 1200 ms 自触发
+- macOS 用 `fs.watchFile` 每 750 ms 检查已打开文档的文件状态，按保存时的文件标识、大小与时间戳过滤自身写入，避免休眠唤醒后单文件 `fs.watch` 在 libuv 中崩溃。其他平台保留 `fs.watch` 和保存后 1200 ms 的忽略期。各平台均采用 180 ms 防抖。
 - PDF 导出用 `webContents.printToPDF`（A4、页眉页脚、页码），文件名做非法字符清洗
 - 应用菜单（中文）在主进程构建；最近文件存 `userData/recent-files.json`，上限 8 条
 - 未保存更改时拦截窗口关闭，弹出「保存 / 不保存 / 取消」

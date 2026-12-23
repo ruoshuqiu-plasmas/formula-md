@@ -44,7 +44,13 @@ static napi_value geometry(napi_env env, napi_callback_info info) {
   }
   for (NSNumber *type in @[@(NSWindowCloseButton), @(NSWindowMiniaturizeButton), @(NSWindowZoomButton)]) {
     NSButton *button = [window standardWindowButton:(NSWindowButton)type.integerValue];
-    if (button) [controls addObject:@{@"id": @"window-button", @"rect": rect([button convertRect:button.bounds toView:nil], window)}];
+    if (!button) continue;
+    NSRect bounds = [button convertRect:button.bounds toView:nil];
+    NSView *frame = window.contentView.superview;
+    NSView *hit = [frame hitTest:NSMakePoint(NSMidX(bounds), NSMidY(bounds))];
+    [controls addObject:@{@"id": @"window-button", @"rect": rect(bounds, window),
+      @"visible": @(button.window == window && !button.isHiddenOrHasHiddenAncestor && button.alphaValue > 0),
+      @"enabled": @(button.enabled), @"hit": @(hit == button || [hit isDescendantOf:button])}];
   }
   return json(env, @{@"titlebarHeight": @(NSHeight(window.frame) - NSMaxY(window.contentLayoutRect)), @"controls": controls, @"passedEvents": @(passedEvents)});
 }

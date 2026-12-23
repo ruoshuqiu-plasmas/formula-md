@@ -29,7 +29,6 @@ if (process.platform === 'darwin' && process.env.FORMULA_MD_QA_HIDDEN === '1') a
 
 let mainWindow = null;
 const fileWatchers = new Map();
-const ignoreWatchUntil = new Map();
 let pendingOpenPath = null;
 let forceClose = false;
 let hasUnsavedChanges = false;
@@ -104,42 +103,59 @@ function stopWatching(filePath) {
   const resolved = filePath ? path.resolve(filePath) : null;
   if (resolved) {
     images.close(resolved);
-    const entry = fileWatchers.get(resolved);
-    if (!entry) return;
-    if (entry.timer) clearTimeout(entry.timer);
-    entry.watcher.close();
+    fileWatchers.get(resolved)?.close();
     fileWatchers.delete(resolved);
-    ignoreWatchUntil.delete(resolved);
     return;
   }
 
-  for (const entry of fileWatchers.values()) {
-    if (entry.timer) clearTimeout(entry.timer);
-    entry.watcher.close();
-  }
+  for (const entry of fileWatchers.values()) entry.close();
   images.closeAll();
   fileWatchers.clear();
-  ignoreWatchUntil.clear();
 }
 
-function watchFile(filePath) {
-  const resolved = path.resolve(filePath);
+function sameFileVersion(current, saved) {
+  return current.dev === saved.dev && current.ino === saved.ino && current.size === saved.size &&
+    current.mtimeMs === saved.mtimeMs && current.ctimeMs === saved.ctimeMs;
+}
+
+function watchFile(resolved) {
   if (fileWatchers.has(resolved)) return;
+  const entry = { timer: null, saving: false, saved: null, ignoreUntil: 0 };
+  const onChange = (current) => {
+    clearTimeout(entry.timer);
+    const timer = setTimeout(async () => {
+      // A tab can be closed, reopened or saved while the disk read is pending.
+      const isCurrent = () => fileWatchers.get(resolved) === entry && entry.timer === timer &&
+        mainWindow && !mainWindow.isDestroyed();
+      if (!isCurrent() || entry.saving || Date.now() < entry.ignoreUntil) return;
+      // A poll can arrive long after a save if the machine slept in between.
+      if (entry.saved && sameFileVersion(current, entry.saved)) return;
+      try {
+        const document = await readMarkdownFile(resolved, false);
+        if (isCurrent()) mainWindow.webContents.send('document:changed', document);
+      } catch (error) {
+        if (isCurrent()) mainWindow.webContents.send('document:error', { path: resolved, message: error.message });
+      } finally {
+        if (entry.timer === timer) entry.timer = null;
+      }
+    }, 180);
+    entry.timer = timer;
+  };
   try {
-    const entry = { watcher: null, timer: null };
-    entry.watcher = fs.watch(resolved, () => {
-      if (entry.timer) clearTimeout(entry.timer);
-      entry.timer = setTimeout(async () => {
-        if (!mainWindow || mainWindow.isDestroyed()) return;
-        if (Date.now() < (ignoreWatchUntil.get(resolved) || 0)) return;
-        try {
-          const document = await readMarkdownFile(resolved, false);
-          mainWindow.webContents.send('document:changed', document);
-        } catch (error) {
-          mainWindow.webContents.send('document:error', { path: resolved, message: error.message });
-        }
-      }, 180);
-    });
+    let unsubscribe;
+    if (process.platform === 'darwin') {
+      // Re-arming a stale kqueue file watch after sleep can abort libuv
+      // inside uv__fs_event. Poll the path without holding a vnode open.
+      fs.watchFile(resolved, { interval: 750, persistent: false }, onChange);
+      unsubscribe = () => fs.unwatchFile(resolved, onChange);
+    } else {
+      const watcher = fs.watch(resolved, () => onChange());
+      unsubscribe = () => watcher.close();
+    }
+    entry.close = () => {
+      clearTimeout(entry.timer);
+      unsubscribe();
+    };
     fileWatchers.set(resolved, entry);
   } catch {
     // A failed watcher should not prevent the file from being read.
@@ -157,11 +173,22 @@ async function saveMarkdownFile(filePath, content) {
   const extension = path.extname(resolved).toLowerCase();
   if (!MARKDOWN_EXTENSIONS.has(extension)) throw new Error('无法保存此文件类型。');
 
-  ignoreWatchUntil.set(resolved, Date.now() + 1200);
-  await fsPromises.writeFile(resolved, content, 'utf8');
-  const stats = await fsPromises.stat(resolved);
-  ignoreWatchUntil.set(resolved, Date.now() + 1200);
-  watchFile(resolved);
+  const entry = fileWatchers.get(resolved);
+  if (entry) {
+    clearTimeout(entry.timer);
+    entry.timer = null;
+    entry.saving = true;
+  }
+  let stats;
+  try {
+    await fsPromises.writeFile(resolved, content, 'utf8');
+    stats = await fsPromises.stat(resolved);
+    if (!entry) watchFile(resolved);
+    else if (process.platform === 'darwin') entry.saved = stats;
+    else entry.ignoreUntil = Date.now() + 1200;
+  } finally {
+    if (entry) entry.saving = false;
+  }
 
   return {
     path: resolved,
@@ -185,9 +212,11 @@ async function readMarkdownFile(filePath, remember = true) {
 
   let content = await fsPromises.readFile(resolved, 'utf8');
   if (content.charCodeAt(0) === 0xfeff) content = content.slice(1);
-  watchFile(resolved);
-  images.open(resolved);
-  if (remember) await rememberFile(resolved);
+  if (remember) {
+    watchFile(resolved);
+    images.open(resolved);
+    await rememberFile(resolved);
+  }
 
   return {
     path: resolved,
@@ -557,6 +586,9 @@ function createWindow() {
   });
 
   if (nativeUI) {
+    // Electron hides the standard macOS buttons on transparent windows
+    // with the default title bar. Let AppKit lay them out with the toolbar.
+    mainWindow.setWindowButtonVisibility(true);
     try {
       nativeUI.attach(mainWindow.getNativeWindowHandle(), (json) => {
         const event = JSON.parse(json);
