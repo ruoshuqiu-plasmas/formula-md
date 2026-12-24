@@ -1,0 +1,588 @@
+{
+  "version": "2.2.1",
+  "run": 2,
+  "log": {
+    "ready": {
+      "phase": "ready",
+      "visible": "visible",
+      "width": 0,
+      "height": 0,
+      "nodes": 0,
+      "source": 0,
+      "highlight": 0,
+      "lines": 1,
+      "math": 0,
+      "records": 0,
+      "menu": 0,
+      "mml": 0,
+      "errors": 0,
+      "outline": 0,
+      "status": "排版完成",
+      "tabs": 0,
+      "cachedTabs": 0,
+      "viewport": [
+        1320,
+        797
+      ],
+      "dpr": 2,
+      "native": true,
+      "theme": "light",
+      "palette": "cloud-saas",
+      "opacity": 0.937,
+      "remote": false,
+      "mathjax": "3.2.2",
+      "electron": "44.4.5",
+      "fixture": "7cc7bfc0a861ac14b8657f85231b3210ebe8cb8f46508c7742b47db9dea7af4a",
+      "v8Flags": "",
+      "processes": [
+        {
+          "pid": 91116,
+          "type": "Browser"
+        },
+        {
+          "pid": 91117,
+          "type": "GPU"
+        },
+        {
+          "pid": 91118,
+          "type": "Utility"
+        },
+        {
+          "pid": 91119,
+          "type": "Tab"
+        }
+      ],
+      "sinceStartMs": 386.573
+    },
+    "empty": {
+      "phase": "empty",
+      "visible": "visible",
+      "width": 0,
+      "height": 0,
+      "nodes": 0,
+      "source": 0,
+      "highlight": 0,
+      "lines": 1,
+      "math": 0,
+      "records": 0,
+      "menu": 0,
+      "mml": 0,
+      "errors": 0,
+      "outline": 0,
+      "status": "排版完成",
+      "tabs": 0,
+      "cachedTabs": 0,
+      "processes": [
+        {
+          "pid": 91116,
+          "name": "Electron",
+          "role": "Browser",
+          "footprint": 53823288,
+          "resident": 171425792
+        },
+        {
+          "pid": 91117,
+          "name": "Electron Helper",
+          "role": "GPU",
+          "footprint": 291161192,
+          "resident": 100384768
+        },
+        {
+          "pid": 91118,
+          "name": "Electron Helper",
+          "role": "Utility",
+          "footprint": 7291720,
+          "resident": 41205760
+        },
+        {
+          "pid": 91119,
+          "name": "Electron Helper (Renderer)",
+          "role": "Tab",
+          "footprint": 57148760,
+          "resident": 136822784
+        }
+      ],
+      "sinceStartMs": 840.464,
+      "totalMiB": 390.458
+    },
+    "read": {
+      "phase": "read",
+      "visible": "visible",
+      "width": 820,
+      "height": 9966,
+      "nodes": 11136,
+      "source": 14704,
+      "highlight": 14704,
+      "lines": 1343,
+      "math": 266,
+      "records": 266,
+      "menu": 266,
+      "mml": 266,
+      "errors": 0,
+      "outline": 21,
+      "status": "排版完成",
+      "tabs": 1,
+      "cachedTabs": 0,
+      "first": {
+        "elapsed": 192.79999995231628,
+        "mathMs": 72.09999996423721,
+        "calls": 1
+      },
+      "processes": [
+        {
+          "pid": 91116,
+          "name": "Electron",
+          "role": "Browser",
+          "footprint": 54855480,
+          "resident": 172834816
+        },
+        {
+          "pid": 91117,
+          "name": "Electron Helper",
+          "role": "GPU",
+          "footprint": 336249984,
+          "resident": 106430464
+        },
+        {
+          "pid": 91118,
+          "name": "Electron Helper",
+          "role": "Utility",
+          "footprint": 7390024,
+          "resident": 41451520
+        },
+        {
+          "pid": 91119,
+          "name": "Electron Helper (Renderer)",
+          "role": "Tab",
+          "footprint": 185828888,
+          "resident": 279838720
+        }
+      ],
+      "sinceStartMs": 1617.728,
+      "totalMiB": 557.255
+    },
+    "back": {
+      "phase": "back",
+      "visible": "visible",
+      "width": 820,
+      "height": 9966,
+      "nodes": 11136,
+      "source": 14704,
+      "highlight": 14704,
+      "lines": 1343,
+      "math": 266,
+      "records": 266,
+      "menu": 266,
+      "mml": 266,
+      "errors": 0,
+      "outline": 21,
+      "status": "排版完成",
+      "tabs": 2,
+      "cachedTabs": 0,
+      "back": [
+        {
+          "elapsed": 95.80000001192093,
+          "mathMs": 58.30000001192093,
+          "calls": 1
+        },
+        {
+          "elapsed": 93.39999997615814,
+          "mathMs": 55.90000003576279,
+          "calls": 1
+        },
+        {
+          "elapsed": 102.90000003576279,
+          "mathMs": 55.39999997615814,
+          "calls": 1
+        }
+      ],
+      "processes": [
+        {
+          "pid": 91116,
+          "name": "Electron",
+          "role": "Browser",
+          "footprint": 55068472,
+          "resident": 173096960
+        },
+        {
+          "pid": 91117,
+          "name": "Electron Helper",
+          "role": "GPU",
+          "footprint": 335381632,
+          "resident": 108199936
+        },
+        {
+          "pid": 91118,
+          "name": "Electron Helper",
+          "role": "Utility",
+          "footprint": 7390024,
+          "resident": 41451520
+        },
+        {
+          "pid": 91119,
+          "name": "Electron Helper (Renderer)",
+          "role": "Tab",
+          "footprint": 327566992,
+          "resident": 423084032
+        }
+      ],
+      "sinceStartMs": 2878.075,
+      "totalMiB": 691.802
+    },
+    "edit": {
+      "phase": "edit",
+      "visible": "visible",
+      "width": 481,
+      "height": 10793,
+      "nodes": 11136,
+      "source": 14705,
+      "highlight": 14705,
+      "lines": 1343,
+      "math": 266,
+      "records": 266,
+      "menu": 266,
+      "mml": 266,
+      "errors": 0,
+      "outline": 21,
+      "status": "排版完成",
+      "tabs": 2,
+      "cachedTabs": 0,
+      "edits": [
+        {
+          "trusted": true,
+          "inputMs": 5.099999964237213,
+          "previewMs": 118.40000003576279,
+          "mathMs": 65,
+          "calls": 1,
+          "preservedMath": false,
+          "preservedLabel": false,
+          "visibleMs": 323.0999999642372,
+          "rect": {
+            "x": 778,
+            "y": 270,
+            "width": 480,
+            "height": 26
+          },
+          "before": "0e64dbd3530329708247165f27fa5f9499628906ae7ce6cd3d46286e3f59f17d",
+          "after": "d701ae71d9009f67a51b282c107b4abcb36c8a4a8fc16ce07cbfcb77e2a8952d"
+        },
+        {
+          "trusted": true,
+          "inputMs": 2.599999964237213,
+          "previewMs": 115.69999998807907,
+          "mathMs": 64.59999996423721,
+          "calls": 1,
+          "preservedMath": false,
+          "preservedLabel": false,
+          "visibleMs": 329.30000001192093,
+          "rect": {
+            "x": 778,
+            "y": 270,
+            "width": 480,
+            "height": 26
+          },
+          "before": "d701ae71d9009f67a51b282c107b4abcb36c8a4a8fc16ce07cbfcb77e2a8952d",
+          "after": "90d0ee7ea4a867c3dbaa7e0b58234b2e05989e167f35a01fad9ac9de3a72c518"
+        },
+        {
+          "trusted": true,
+          "inputMs": 3,
+          "previewMs": 110.30000001192093,
+          "mathMs": 60.30000001192093,
+          "calls": 1,
+          "preservedMath": false,
+          "preservedLabel": false,
+          "visibleMs": 331.89999997615814,
+          "rect": {
+            "x": 778,
+            "y": 270,
+            "width": 480,
+            "height": 26
+          },
+          "before": "90d0ee7ea4a867c3dbaa7e0b58234b2e05989e167f35a01fad9ac9de3a72c518",
+          "after": "1fecb4726116d0fc7c6cffb575a4c99fa8fa9a9fcc8f59c42ccdbc85815d5d05"
+        },
+        {
+          "trusted": true,
+          "inputMs": 2.800000011920929,
+          "previewMs": 113.19999998807907,
+          "mathMs": 62.19999998807907,
+          "calls": 1,
+          "preservedMath": false,
+          "preservedLabel": false,
+          "visibleMs": 347.0999999642372,
+          "rect": {
+            "x": 778,
+            "y": 270,
+            "width": 480,
+            "height": 26
+          },
+          "before": "1fecb4726116d0fc7c6cffb575a4c99fa8fa9a9fcc8f59c42ccdbc85815d5d05",
+          "after": "af9efefe0a6d0eb5a9585af7ebe4be54c541ca50cc7cdbed1cd44ed393dafd25"
+        }
+      ],
+      "processes": [
+        {
+          "pid": 91116,
+          "name": "Electron",
+          "role": "Browser",
+          "footprint": 62555960,
+          "resident": 181305344
+        },
+        {
+          "pid": 91117,
+          "name": "Electron Helper",
+          "role": "GPU",
+          "footprint": 382387400,
+          "resident": 117293056
+        },
+        {
+          "pid": 91118,
+          "name": "Electron Helper",
+          "role": "Utility",
+          "footprint": 7340872,
+          "resident": 41435136
+        },
+        {
+          "pid": 91119,
+          "name": "Electron Helper (Renderer)",
+          "role": "Tab",
+          "footprint": 378750680,
+          "resident": 474906624
+        }
+      ],
+      "sinceStartMs": 5556.563,
+      "totalMiB": 792.537
+    },
+    "editIdle": {
+      "phase": "editIdle",
+      "visible": "visible",
+      "width": 481,
+      "height": 10793,
+      "nodes": 11136,
+      "source": 14705,
+      "highlight": 14705,
+      "lines": 1343,
+      "math": 266,
+      "records": 266,
+      "menu": 266,
+      "mml": 266,
+      "errors": 0,
+      "outline": 21,
+      "status": "排版完成",
+      "tabs": 2,
+      "cachedTabs": 0,
+      "processes": [
+        {
+          "pid": 91116,
+          "name": "Electron",
+          "role": "Browser",
+          "footprint": 62310200,
+          "resident": 181125120
+        },
+        {
+          "pid": 91117,
+          "name": "Electron Helper",
+          "role": "GPU",
+          "footprint": 204571848,
+          "resident": 110870528
+        },
+        {
+          "pid": 91118,
+          "name": "Electron Helper",
+          "role": "Utility",
+          "footprint": 7340872,
+          "resident": 41435136
+        },
+        {
+          "pid": 91119,
+          "name": "Electron Helper (Renderer)",
+          "role": "Tab",
+          "footprint": 378259160,
+          "resident": 474431488
+        }
+      ],
+      "sinceStartMs": 10111.392,
+      "totalMiB": 622.255
+    },
+    "closed": {
+      "phase": "closed",
+      "visible": "visible",
+      "width": 0,
+      "height": 0,
+      "nodes": 11136,
+      "source": 14705,
+      "highlight": 0,
+      "lines": 1343,
+      "math": 266,
+      "records": 266,
+      "menu": 266,
+      "mml": 266,
+      "errors": 0,
+      "outline": 0,
+      "status": "排版完成",
+      "tabs": 0,
+      "cachedTabs": 0,
+      "processes": [
+        {
+          "pid": 91116,
+          "name": "Electron",
+          "role": "Browser",
+          "footprint": 74909496,
+          "resident": 193675264
+        },
+        {
+          "pid": 91117,
+          "name": "Electron Helper",
+          "role": "GPU",
+          "footprint": 376964296,
+          "resident": 120487936
+        },
+        {
+          "pid": 91118,
+          "name": "Electron Helper",
+          "role": "Utility",
+          "footprint": 7340872,
+          "resident": 41533440
+        },
+        {
+          "pid": 91119,
+          "name": "Electron Helper (Renderer)",
+          "role": "Tab",
+          "footprint": 383715032,
+          "resident": 481820672
+        }
+      ],
+      "sinceStartMs": 10740.417,
+      "totalMiB": 803.88
+    },
+    "idle": {
+      "phase": "idle",
+      "visible": "visible",
+      "width": 0,
+      "height": 0,
+      "nodes": 11136,
+      "source": 14705,
+      "highlight": 0,
+      "lines": 1343,
+      "math": 266,
+      "records": 266,
+      "menu": 266,
+      "mml": 266,
+      "errors": 0,
+      "outline": 0,
+      "status": "排版完成",
+      "tabs": 0,
+      "cachedTabs": 0,
+      "processes": [
+        {
+          "pid": 91116,
+          "name": "Electron",
+          "role": "Browser",
+          "footprint": 75204408,
+          "resident": 194019328
+        },
+        {
+          "pid": 91117,
+          "name": "Electron Helper",
+          "role": "GPU",
+          "footprint": 172000456,
+          "resident": 110411776
+        },
+        {
+          "pid": 91118,
+          "name": "Electron Helper",
+          "role": "Utility",
+          "footprint": 7390024,
+          "resident": 41582592
+        },
+        {
+          "pid": 91119,
+          "name": "Electron Helper (Renderer)",
+          "role": "Tab",
+          "footprint": 377767640,
+          "resident": 475742208
+        }
+      ],
+      "sinceStartMs": 15295.237,
+      "totalMiB": 603.068
+    },
+    "full": {
+      "phase": "full",
+      "visible": "visible",
+      "width": 481,
+      "height": 10793,
+      "nodes": 11136,
+      "source": 14705,
+      "highlight": 14705,
+      "lines": 1343,
+      "math": 266,
+      "records": 266,
+      "menu": 266,
+      "mml": 266,
+      "errors": 0,
+      "outline": 21,
+      "status": "排版完成",
+      "tabs": 1,
+      "cachedTabs": 0,
+      "raw": [
+        {
+          "html": "59b93482eeb5e90ebe51edd18810a96d13be7271087324480bca28b2842863bd",
+          "scales": [
+            "108.8%"
+          ],
+          "computed": [
+            "15.6px"
+          ]
+        },
+        {
+          "html": "59b93482eeb5e90ebe51edd18810a96d13be7271087324480bca28b2842863bd",
+          "scales": [
+            "108.8%"
+          ],
+          "computed": [
+            "15.6px"
+          ]
+        }
+      ],
+      "partial": {
+        "html": "dad19c23bec2188ee63307f6ffe455fc7c3666259f43203c3e6525ac7fb57ef2",
+        "boxes": "555925957b3d3e2de1663fb0bc481c8d76df8bb00870efe832eacefbe6e5156a",
+        "text": "70b7aeaccc658d1934f1cf731779af25d0237cb86d74c740803df8db8718092e",
+        "mml": "b5055b096b997f01753592dfc1abe4ce89d326fcd6a922f83dc17c0d8697d8f0",
+        "layout": "5e64f67496a2fb98908680f35134a12c28f2ed58cc8a48f1b8d18f1237082937",
+        "visiblePixels": "e0db17923a430c43b4b25c3d80edfd3df611d5642c1f2aee585fd3a29f962349"
+      },
+      "full": {
+        "html": "dad19c23bec2188ee63307f6ffe455fc7c3666259f43203c3e6525ac7fb57ef2",
+        "boxes": "555925957b3d3e2de1663fb0bc481c8d76df8bb00870efe832eacefbe6e5156a",
+        "text": "70b7aeaccc658d1934f1cf731779af25d0237cb86d74c740803df8db8718092e",
+        "mml": "b5055b096b997f01753592dfc1abe4ce89d326fcd6a922f83dc17c0d8697d8f0",
+        "layout": "5e64f67496a2fb98908680f35134a12c28f2ed58cc8a48f1b8d18f1237082937",
+        "visiblePixels": "e0db17923a430c43b4b25c3d80edfd3df611d5642c1f2aee585fd3a29f962349"
+      },
+      "matched": true,
+      "processes": [
+        {
+          "pid": 91116,
+          "type": "Browser"
+        },
+        {
+          "pid": 91117,
+          "type": "GPU"
+        },
+        {
+          "pid": 91118,
+          "type": "Utility"
+        },
+        {
+          "pid": 91119,
+          "type": "Tab"
+        }
+      ],
+      "sinceStartMs": 15978.989
+    }
+  },
+  "exit": 0,
+  "remaining": []
+}

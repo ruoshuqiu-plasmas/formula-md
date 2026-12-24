@@ -1,0 +1,203 @@
+{
+  "2.2.1": {
+    "emptyMiB": {
+      "n": 3,
+      "median": 395.661,
+      "min": 390.458,
+      "max": 577.615
+    },
+    "readMiB": {
+      "n": 3,
+      "median": 557.255,
+      "min": 555.24,
+      "max": 558.677
+    },
+    "backMiB": {
+      "n": 3,
+      "median": 696.818,
+      "min": 691.802,
+      "max": 707.099
+    },
+    "editMiB": {
+      "n": 3,
+      "median": 791.162,
+      "min": 789.255,
+      "max": 792.537
+    },
+    "editIdleMiB": {
+      "n": 3,
+      "median": 617.865,
+      "min": 617.474,
+      "max": 622.255
+    },
+    "closedMiB": {
+      "n": 3,
+      "median": 793.38,
+      "min": 792.521,
+      "max": 803.88
+    },
+    "idleMiB": {
+      "n": 3,
+      "median": 600.927,
+      "min": 593.021,
+      "max": 603.068
+    },
+    "readyMs": {
+      "n": 3,
+      "median": 386.573,
+      "min": 353.695,
+      "max": 1560.244
+    },
+    "openMs": {
+      "n": 3,
+      "median": 192.8,
+      "min": 189.2,
+      "max": 205.7
+    },
+    "switchMs": {
+      "n": 9,
+      "median": 100.8,
+      "min": 92.7,
+      "max": 107.4
+    },
+    "inputMs": {
+      "n": 12,
+      "median": 2.85,
+      "min": 2.2,
+      "max": 5.1
+    },
+    "previewMs": {
+      "n": 12,
+      "median": 111.45,
+      "min": 96.2,
+      "max": 118.4
+    },
+    "mathMs": {
+      "n": 12,
+      "median": 61.25,
+      "min": 55.9,
+      "max": 65
+    },
+    "visibleMs": {
+      "n": 12,
+      "median": 322.2,
+      "min": 306.1,
+      "max": 347.1
+    }
+  },
+  "2.3.0": {
+    "emptyMiB": {
+      "n": 3,
+      "median": 382.552,
+      "min": 379.724,
+      "max": 393.146
+    },
+    "readMiB": {
+      "n": 3,
+      "median": 520.318,
+      "min": 514.568,
+      "max": 525.677
+    },
+    "backMiB": {
+      "n": 3,
+      "median": 500.786,
+      "min": 494.333,
+      "max": 500.818
+    },
+    "editMiB": {
+      "n": 3,
+      "median": 608.005,
+      "min": 606.38,
+      "max": 618.599
+    },
+    "editIdleMiB": {
+      "n": 3,
+      "median": 367.677,
+      "min": 366.13,
+      "max": 368.787
+    },
+    "closedMiB": {
+      "n": 3,
+      "median": 547.49,
+      "min": 545.505,
+      "max": 598.099
+    },
+    "idleMiB": {
+      "n": 3,
+      "median": 382.865,
+      "min": 382.865,
+      "max": 387.005
+    },
+    "readyMs": {
+      "n": 3,
+      "median": 361.788,
+      "min": 354.289,
+      "max": 673.812
+    },
+    "openMs": {
+      "n": 3,
+      "median": 198.9,
+      "min": 197.3,
+      "max": 203.5
+    },
+    "switchMs": {
+      "n": 9,
+      "median": 46.3,
+      "min": 45.2,
+      "max": 55.6
+    },
+    "inputMs": {
+      "n": 12,
+      "median": 1.3,
+      "min": 0.8,
+      "max": 2.9
+    },
+    "previewMs": {
+      "n": 12,
+      "median": 7.75,
+      "min": 5.9,
+      "max": 11.7
+    },
+    "mathMs": {
+      "n": 12,
+      "median": 0.0,
+      "min": 0,
+      "max": 0
+    },
+    "visibleMs": {
+      "n": 12,
+      "median": 45.7,
+      "min": 37,
+      "max": 84.5
+    }
+  },
+  "sources": {
+    "src/documents.js": "6b0cf79f94a8aeadd5a48c7fa56b57daf697632bf29ebf8fab00bdfc57d7fa57",
+    "src/images.js": "69852004efa7eb8ec93ddb436e5daae8c7b191a451dbc2aee3831feb9ddf6f26",
+    "src/main.js": "97bb71e9fe51a5861d2c7e3f204ebec8b11181010894547ad069cf6011f1843c",
+    "src/preload.js": "3e328da2356862d39603cf0c61824eb0d281d7df3fe75963c8126073302dc403",
+    "src/renderer/app.js": "6381099d60a29953409e0efb210010f422567a2e24e3ca63d6dcfa76248efce8",
+    "src/renderer/appearance-ui.js": "a5e0c0d303d6a6df530d4e8d0aac54c5a1cdd90692298d5d914207fb24985045",
+    "src/renderer/appearance-v2.css": "519d19d8797df217f1931be353db238494cae8204ea8bd707d326cb5aeab23c3",
+    "src/renderer/editor-state.js": "1cee9c0fd71ffc0d820e204988fef89af1c08bdc751c02960cb8e0afaeff33a0",
+    "src/renderer/glass-effects.js": "8feaf8fbc5b77e6e3ba67e99778808000d3d6fa8bc630e700671bbe05e558b64",
+    "src/renderer/glass.css": "3a195c31703f4932f44d3952ec594cad5c8c9d3614f5c894025782252f0347a4",
+    "src/renderer/image-ui.js": "54a7f78e14304dfc91ece9445ee64096272603d3962bfa55116d3f0aa31dd052",
+    "src/renderer/index.html": "a0d9b96eb34b0c171019b94ec5daed81a4d8a6ab2cd6fb24c6371c1754b0b122",
+    "src/renderer/markdown-source-highlighter.js": "da9e6776a12e9ba4a941d89760f2a2373e6fb810662985ed41cc6de85b1273b8",
+    "src/renderer/math-protector.js": "3ee00f6d680eb16f3e6aa3f161337e3d8b17687f14bd44052431afb197246518",
+    "src/renderer/mathjax-config.js": "5bff0ff2f1023d9f3b167c271c5401339164b0c050e6c8fe88c33b540e1a62f0",
+    "src/renderer/preview.js": "17d152db719a42731238789e8a86a622086a8ba6059433cbfbfaf9e58aca1b1d",
+    "src/renderer/scroll-sync.js": "9be4034042f6df2cedf6bc9909f7158b92b940e9f4bd6027f16ffaf924478e8d",
+    "src/renderer/styles.css": "73801892733d8c9ac98ac0af295231d0bef66daf43a0e384de21aa56a8bae1b9",
+    "src/renderer/themes.css": "54dde883b979e1731cde21fe08114a5560f3f983b8d0c08f5f8c09a4462212ea",
+    "src/renderer/typesetting.js": "3433df52df83ed8a8c15d59664e716d876be285b29eb5187e8f7eec7f0834d67",
+    "src/shared/appearance-settings.js": "fa3adebc9074a30dd9e8d4ddd6e690e2339ac4e5f26f35482fa5806a285284d5",
+    "src/shared/insertion-anchor.js": "0fb5f292790e123d28adb1fd32f6b558179ab6a916b9e712a0341c107fb911fa"
+  },
+  "baseline": "48e63d63add332311447ad6b00b6348ec9cca1c8",
+  "sha256": "7cc7bfc0a861ac14b8657f85231b3210ebe8cb8f46508c7742b47db9dea7af4a",
+  "cpu": "Apple M5",
+  "macOS": "27.3",
+  "bytes": 17179869184
+}

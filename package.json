@@ -1,6 +1,6 @@
 {
   "name": "formula-md",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "A polished offline Markdown and LaTeX reader for macOS and Windows",
   "main": "src/main.js",
   "author": "Formula MD",
@@ -13,6 +13,8 @@
     "start": "node scripts/build-native.cjs && electron .",
     "build:native": "node scripts/build-native.cjs",
     "test": "node --test tests/*.test.mjs",
+    "test:reader": "node scripts/build-native.cjs && node scripts/run-appearance.cjs --reader",
+    "bench:reader": "node scripts/build-native.cjs && python3 tests/performance/run.py",
     "test:appearance": "node scripts/build-native.cjs && node scripts/run-appearance.cjs",
     "test:appearance:legacy": "electron tests/appearance-smoke.cjs",
     "bench:appearance": "electron tests/appearance-benchmark.cjs",

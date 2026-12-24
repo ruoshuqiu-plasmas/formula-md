@@ -87,3 +87,12 @@ test('LaTeX underscores do not consume later Markdown syntax', () => {
   assert.match(result, /source-math/);
   assert.equal(textFromMarkup(result), source);
 });
+
+test('windowed syntax highlighting balances nested spans on every row including trailing blank lines', () => {
+  const { splitHighlight } = require('../src/renderer/markdown-source-highlighter.js');
+  assert.deepEqual(splitHighlight('a<span class="a"><span class="b">b\nc</span>\nd</span>\n'), [
+    'a<span class="a"><span class="b">b</span></span>',
+    '<span class="a"><span class="b">c</span></span>',
+    '<span class="a">d</span>', ''
+  ]);
+});

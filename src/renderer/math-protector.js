@@ -200,12 +200,9 @@
   }
 
   function restoreMath(html, math) {
-    return math.reduce(
-      // A replacement callback is required here: replacement strings interpret
-      // `$$` as a special sequence and would silently collapse display delimiters.
-      (result, value, index) => result.replaceAll(`${TOKEN_PREFIX}${index}ENDTOKEN`, () => escapeHtml(value)),
-      html
-    );
+    // One pass, so a literal token inside the restored TeX is never expanded again.
+    return html.replace(/FORMULAMDPROTECTEDMATH(0|[1-9]\d*)ENDTOKEN/g, (token, index) =>
+      typeof math[index] === 'string' ? escapeHtml(math[index]) : token);
   }
 
   return { protectMath, restoreMath, escapeHtml };

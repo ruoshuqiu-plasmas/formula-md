@@ -79,3 +79,9 @@ test('line map includes the exclusive end boundary for a final multiline formula
   assert.equal(result.source.split('\n').length, 1);
   assert.deepEqual(result.lineMap, [0, 3]);
 });
+
+test('literal replacement tokens in restored math are left alone', () => {
+  const value = '$FORMULAMDPROTECTEDMATH1ENDTOKEN$ and $x$';
+  const { math, source } = protectMath(value);
+  assert.equal(restoreMath(source, math), value);
+});

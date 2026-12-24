@@ -44,14 +44,26 @@ async function checkMacDocumentWatch(run, wait) {
     fs.writeFileSync(file + '.tmp', '# 唤醒后替换');
     fs.renameSync(file + '.tmp', file);
     powerMonitor.emit('resume');
-    await wait("elements.sourceEditor.value === '# 唤醒后替换'");
+    await wait("activeTab().document.content === '# 唤醒后替换' && elements.article.textContent.includes('唤醒后替换')");
+    assert.equal(await run("elements.sourceEditor.value + elements.sourceHighlight.textContent"), '');
     await run(`setEditMode(true);
       elements.sourceEditor.value = '未保存草稿';
       elements.sourceEditor.dispatchEvent(new Event('input', { bubbles: true }))`);
     fs.writeFileSync(file, '# 再次更新');
     await wait("window.watchUpdates.includes('# 再次更新')");
     assert.equal(await run("activeTab().dirty && elements.sourceEditor.value === '未保存草稿'"), true);
-    await run('saveDocument()');
+    const originalMessageBox = dialog.showMessageBox;
+    const responses = [0, 2];
+    dialog.showMessageBox = async (_window, options) => {
+      assert.deepEqual(options.buttons, ['取消', '另存副本…', '覆盖磁盘版本']);
+      return { response: responses.shift() };
+    };
+    try {
+      await run('saveDocument()');
+      assert.equal(fs.readFileSync(file, 'utf8'), '# 再次更新');
+      assert.equal(await run('activeTab().dirty && activeTab().conflict'), true);
+      await run('saveDocument()');
+    } finally { dialog.showMessageBox = originalMessageBox; }
     assert.equal(fs.readFileSync(file, 'utf8'), '未保存草稿');
     // Pause this isolated main loop past the old 1.2 s self-save window.
     powerMonitor.emit('suspend');

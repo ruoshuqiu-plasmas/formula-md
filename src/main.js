@@ -18,15 +18,19 @@ let uiState = { hasDocument: false, title: 'Formula MD' };
 const images = new ImageResources({ allowRemote: () => settingsState.allowRemoteImages });
 
 
-const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown', '.mdown', '.mkd', '.txt']);
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const { MARKDOWN_EXTENSIONS, documentPath, linkTarget, validateContent, sameFileVersion,
+  snapshot, replaceDocument, DraftStore } = require('./documents');
 
 // During development Electron otherwise uses the shared name/user-data folder
 // "Electron", which can leak recent files between unrelated local apps.
 app.setName('Formula MD');
+// Favor a smaller renderer heap for repeated MathJax layout. Respect a
+// caller's explicit V8 options and leave Chromium's GPU budget untouched.
+if (!app.commandLine.hasSwitch('js-flags')) app.commandLine.appendSwitch('js-flags', '--optimize-for-size');
 if (process.env.FORMULA_MD_QA_PROFILE) app.setPath('userData', path.resolve(process.env.FORMULA_MD_QA_PROFILE));
 if (process.platform === 'darwin' && process.env.FORMULA_MD_QA_HIDDEN === '1') app.setActivationPolicy('prohibited');
 
+const drafts = new DraftStore(app.getPath('userData'));
 let mainWindow = null;
 const fileWatchers = new Map();
 let pendingOpenPath = null;
@@ -113,21 +117,16 @@ function stopWatching(filePath) {
   fileWatchers.clear();
 }
 
-function sameFileVersion(current, saved) {
-  return current.dev === saved.dev && current.ino === saved.ino && current.size === saved.size &&
-    current.mtimeMs === saved.mtimeMs && current.ctimeMs === saved.ctimeMs;
-}
-
 function watchFile(resolved) {
   if (fileWatchers.has(resolved)) return;
-  const entry = { timer: null, saving: false, saved: null, ignoreUntil: 0 };
+  const entry = { timer: null, saved: null };
   const onChange = (current) => {
     clearTimeout(entry.timer);
     const timer = setTimeout(async () => {
       // A tab can be closed, reopened or saved while the disk read is pending.
       const isCurrent = () => fileWatchers.get(resolved) === entry && entry.timer === timer &&
         mainWindow && !mainWindow.isDestroyed();
-      if (!isCurrent() || entry.saving || Date.now() < entry.ignoreUntil) return;
+      if (!isCurrent()) return;
       // A poll can arrive long after a save if the machine slept in between.
       if (entry.saved && sameFileVersion(current, entry.saved)) return;
       try {
@@ -141,90 +140,101 @@ function watchFile(resolved) {
     }, 180);
     entry.timer = timer;
   };
-  try {
-    let unsubscribe;
-    if (process.platform === 'darwin') {
-      // Re-arming a stale kqueue file watch after sleep can abort libuv
-      // inside uv__fs_event. Poll the path without holding a vnode open.
-      fs.watchFile(resolved, { interval: 750, persistent: false }, onChange);
-      unsubscribe = () => fs.unwatchFile(resolved, onChange);
-    } else {
-      const watcher = fs.watch(resolved, () => onChange());
-      unsubscribe = () => watcher.close();
-    }
-    entry.close = () => {
-      clearTimeout(entry.timer);
-      unsubscribe();
-    };
-    fileWatchers.set(resolved, entry);
-  } catch {
-    // A failed watcher should not prevent the file from being read.
-  }
+  // Poll the path on all platforms. This also follows atomic replacements on
+  // Windows and avoids the macOS kqueue wake crash.
+  fs.watchFile(resolved, { interval: 750, persistent: false }, onChange);
+  entry.close = () => {
+    clearTimeout(entry.timer);
+    fs.unwatchFile(resolved, onChange);
+  };
+  fileWatchers.set(resolved, entry);
 }
 
-async function saveMarkdownFile(filePath, content) {
-  if (!filePath) throw new Error('当前没有可保存的文档。');
-  if (typeof content !== 'string') throw new Error('文档内容无效。');
-  if (Buffer.byteLength(content, 'utf8') > MAX_FILE_SIZE) {
-    throw new Error('文档超过 20 MB，无法安全保存。');
+async function saveCopy(resolved, content) {
+  const { dir, name, ext } = path.parse(resolved);
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: '另存副本', defaultPath: path.join(dir, `${name} 副本${ext}`),
+    filters: [{ name: 'Markdown 或纯文本', extensions: ['md', 'markdown', 'mdown', 'mkd', 'txt'] }]
+  });
+  if (result.canceled || !result.filePath) return { canceled: true };
+  const copy = documentPath(path.extname(result.filePath) ? result.filePath : result.filePath + ext);
+  if (copy === resolved || fileWatchers.has(copy)) throw new Error('请为副本选择新的文件名。');
+  try { await fsPromises.writeFile(copy, content, { flag: 'wx', flush: true }); }
+  catch (error) {
+    if (error.code === 'EEXIST') throw new Error('副本不能覆盖已有文件，请选择新文件名。');
+    throw error;
   }
+  return readMarkdownFile(copy);
+}
 
-  const resolved = path.resolve(filePath);
-  const extension = path.extname(resolved).toLowerCase();
-  if (!MARKDOWN_EXTENSIONS.has(extension)) throw new Error('无法保存此文件类型。');
-
+async function saveMarkdownFile(filePath, content, version, recovered) {
+  validateContent(content);
+  const resolved = documentPath(filePath);
+  images.assertOpen(resolved);
+  let current;
+  try { current = await snapshot(resolved); }
+  catch { /* A deleted or inaccessible original must not be recreated silently. */ }
+  if (!current || recovered || current.document.version !== version) {
+    const result = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: '保护原文档',
+      message: recovered ? `是否保存“${path.basename(resolved)}”的恢复草稿？` :
+        `“${path.basename(resolved)}”在磁盘上已改变或无法读取。`,
+      detail: `${resolved}\n另存副本会保留原件，取消会保留当前编辑。`,
+      buttons: current ? ['取消', '另存副本…', '覆盖磁盘版本'] : ['取消', '另存副本…'],
+      defaultId: 0, cancelId: 0
+    });
+    if (result.response === 1) return saveCopy(resolved, content);
+    if (result.response !== 2 || !current) return { canceled: true, conflict: true };
+  }
+  images.assertOpen(resolved);
   const entry = fileWatchers.get(resolved);
+  let saved;
+  try {
+    saved = await replaceDocument(resolved, content, current);
+  } catch (error) {
+    const reason = ['EACCES', 'EPERM', 'EROFS'].includes(error.code)
+      ? '没有写入此文件或目录的权限。' : error.message;
+    const choice = await dialog.showMessageBox(mainWindow, {
+      type: 'warning', title: '无法安全替换原件', message: `${path.basename(resolved)} 保存失败`,
+      detail: reason, buttons: ['取消', '另存副本…'], defaultId: 0, cancelId: 0
+    });
+    if (choice.response === 1) return saveCopy(resolved, content);
+    return { canceled: true };
+  }
   if (entry) {
     clearTimeout(entry.timer);
     entry.timer = null;
-    entry.saving = true;
+    entry.saved = saved.stats;
   }
-  let stats;
-  try {
-    await fsPromises.writeFile(resolved, content, 'utf8');
-    stats = await fsPromises.stat(resolved);
-    if (!entry) watchFile(resolved);
-    else if (process.platform === 'darwin') entry.saved = stats;
-    else entry.ignoreUntil = Date.now() + 1200;
-  } finally {
-    if (entry) entry.saving = false;
-  }
-
-  return {
-    path: resolved,
-    name: path.basename(resolved),
-    content,
-    size: stats.size,
-    modifiedAt: stats.mtimeMs
-  };
+  return saved.document;
 }
 
 async function readMarkdownFile(filePath, remember = true) {
-  const resolved = path.resolve(filePath);
-  const extension = path.extname(resolved).toLowerCase();
-  if (!MARKDOWN_EXTENSIONS.has(extension)) {
-    throw new Error('请选择 Markdown 或纯文本文件。');
-  }
-
-  const stats = await fsPromises.stat(resolved);
-  if (!stats.isFile()) throw new Error('所选路径不是文件。');
-  if (stats.size > MAX_FILE_SIZE) throw new Error('文件超过 20 MB，无法安全打开。');
-
-  let content = await fsPromises.readFile(resolved, 'utf8');
-  if (content.charCodeAt(0) === 0xfeff) content = content.slice(1);
+  const { document } = await snapshot(filePath);
   if (remember) {
-    watchFile(resolved);
-    images.open(resolved);
-    await rememberFile(resolved);
+    watchFile(document.path);
+    images.open(document.path);
+    await rememberFile(document.path);
   }
+  return document;
+}
 
-  return {
-    path: resolved,
-    name: path.basename(resolved),
-    content,
-    size: stats.size,
-    modifiedAt: stats.mtimeMs
-  };
+async function recoverDrafts() {
+  const result = [];
+  for (const draft of await drafts.recover()) {
+    let disk;
+    try { disk = (await snapshot(draft.path)).document; }
+    catch { /* Recovery remains available if the original is missing. */ }
+    if (disk && disk.content === draft.content) {
+      await drafts.update(draft.path, null);
+      continue;
+    }
+    watchFile(draft.path);
+    images.open(draft.path);
+    result.push({ ...draft, name: path.basename(draft.path), conflict: draft.version !== disk?.version });
+  }
+  return result;
 }
 
 async function chooseMarkdownFile() {
@@ -347,6 +357,7 @@ async function createBlankMarkdownFile() {
     if (confirmation.response !== 1) return null;
   }
 
+  if (fileWatchers.has(filePath)) throw new Error('该文档已经打开，请选择其他文件名。');
   await fsPromises.writeFile(filePath, '', 'utf8');
   return readMarkdownFile(filePath);
 }
@@ -624,7 +635,8 @@ function createWindow() {
       event.preventDefault();
       mainWindow?.webContents.send('editor:save-requested', true);
     } else if (response === 1 && mainWindow) {
-      setWindowDocumentEdited(false);
+      event.preventDefault();
+      mainWindow.webContents.send('editor:discard-requested');
     } else {
       event.preventDefault();
     }
@@ -642,7 +654,16 @@ function createWindow() {
     return { action: 'deny' };
   });
 
+  // A reload gets a new renderer and a lazy session. Do not keep watching all
+  // files (or retaining image data) on behalf of the previous renderer.
+  mainWindow.webContents.once('did-finish-load', () => {
+    mainWindow?.webContents.on('did-start-navigation', (_event, details) => {
+      if (details.isMainFrame && !details.isSameDocument) stopWatching();
+    });
+  });
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    stopWatching();
+    setWindowDocumentEdited(false);
     console.error('Renderer process exited:', details.reason);
   });
 }
@@ -663,7 +684,8 @@ ipcMain.on('ui:state', (_event, value) => {
   if (snapshot !== uiSnapshot && nativeActive) nativeUI.sync(JSON.stringify({ ui: uiState }));
   uiSnapshot = snapshot;
 });
-ipcMain.handle('images:prepare', (_event, filePath, sources) => images.prepare(path.resolve(filePath), sources));
+ipcMain.handle('images:prepare', (_event, filePath, sources) => images.prepareView(path.resolve(filePath), sources));
+ipcMain.on('images:release', (_event, filePath) => images.release(path.resolve(filePath)));
 ipcMain.handle('images:error', (_event, url) => images.error(String(url)));
 ipcMain.handle('images:choose', async (_event, filePath) => {
   images.assertOpen(filePath);
@@ -678,7 +700,17 @@ ipcMain.handle('settings:write', (_event, patch) => writeStoredSettings(patch));
 ipcMain.handle('document:choose', chooseMarkdownFile);
 ipcMain.handle('document:create', createBlankMarkdownFile);
 ipcMain.handle('document:read', (_event, filePath) => readMarkdownFile(filePath));
-ipcMain.handle('document:save', (_event, filePath, content) => saveMarkdownFile(filePath, content));
+ipcMain.handle('document:save', (_event, ...args) => saveMarkdownFile(...args));
+ipcMain.handle('document:draft', (_event, filePath, draft) => {
+  images.assertOpen(filePath);
+  return drafts.update(filePath, draft);
+});
+ipcMain.handle('document:recover', recoverDrafts);
+ipcMain.handle('document:link', async (_event, source, href) => {
+  images.assertOpen(source);
+  const target = linkTarget(source, href);
+  return { document: await readMarkdownFile(target.path), fragment: target.fragment };
+});
 ipcMain.handle('document:export-pdf', (_event, sourcePath, documentTitle) =>
   exportCurrentDocumentAsPdf(sourcePath, documentTitle)
 );

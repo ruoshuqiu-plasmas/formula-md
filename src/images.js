@@ -105,6 +105,11 @@ function decodeData(value) {
   return match[2] ? Buffer.from(match[3], 'base64') : Buffer.from(decodeURIComponent(match[3]));
 }
 
+async function localVersion(filePath) {
+  const stamp = await fs.stat(filePath, { bigint: true });
+  return `${stamp.dev}:${stamp.ino}:${stamp.size}:${stamp.mtimeNs}:${stamp.ctimeNs}`;
+}
+
 class ImageResources {
   constructor({ allowRemote = () => false, fetcher, timeout = 15000 } = {}) {
     this.allowRemote = allowRemote;
@@ -112,6 +117,8 @@ class ImageResources {
     this.timeout = timeout;
     this.documents = new Map();
     this.resources = new Map();
+    this.cache = new Map();
+    this.cachedBytes = 0;
   }
   open(documentPath) { if (!this.documents.has(documentPath)) this.documents.set(documentPath, new Map()); }
   assertOpen(documentPath) { if (!this.documents.has(documentPath)) throw new Error('文档已关闭，请重新打开。'); }
@@ -119,20 +126,72 @@ class ImageResources {
     this.assertOpen(documentPath);
     if (!Array.isArray(sources) || sources.length > 1000) throw new Error('图片数量超过限制。');
     const document = this.documents.get(documentPath);
-    return sources.map((source) => {
+    const used = new Set();
+    const results = sources.map((source) => {
       try {
         const location = classifySource(documentPath, source);
         if (location.type === 'remote' && !this.allowRemote()) return { error: '网络图片已关闭，可在外观与图片设置中开启。', remote: true };
         const key = `${location.type}:${location.value}`;
+        used.add(key);
         let id = document.get(key);
         if (!id) {
           id = randomUUID();
           document.set(key, id);
-          this.resources.set(id, { documentPath, location, controller: null, pending: null, error: null });
+          this.resources.set(id, { documentPath, location, controller: null, pending: null, error: null, revision: 1, loadedAt: 0 });
         }
         return { url: `formula-md-image://resource/${id}`, remote: location.type === 'remote' };
       } catch (error) { return { error: error.message }; }
     });
+    for (const [key, id] of document) {
+      if (!used.has(key)) { this.revoke(id); document.delete(key); }
+    }
+    return results;
+  }
+  async prepareView(documentPath, sources) {
+    const prepared = this.prepare(documentPath, sources);
+    const urls = new Map();
+    // Chromium can reuse a still-live decoded image even with no-store. Rotate
+    // only the changed resource's URL, keeping the opaque ID private to this tab.
+    const unique = [...new Set(prepared.map((item) => item.url).filter(Boolean))];
+    const resolveURL = async (url) => {
+      const id = url.split('/').pop();
+      const resource = this.resources.get(id);
+      if (!resource) return;
+      const { type, value } = resource.location;
+      if (type === 'local' && resource.version) {
+        const current = await localVersion(value).catch(() => 'missing');
+        if (current !== resource.version) {
+          resource.version = current;
+          resource.revision++;
+        }
+      }
+      if (resource.error || (type === 'remote' && resource.loadedAt && Date.now() - resource.loadedAt >= 60000)) {
+        resource.revision++;
+      }
+      urls.set(url, `${url}?v=${resource.revision}`);
+    };
+    // A first view only reserves URLs. Offscreen local files have no I/O
+    // until requested. Revalidate previously decoded ones in bounded batches.
+    for (let i = 0; i < unique.length; i += 8) {
+      await Promise.all(unique.slice(i, i + 8).map(resolveURL));
+    }
+    return prepared.map((item) => item.url ? { ...item, url: urls.get(item.url) } : item);
+  }
+  evict(id) {
+    const entry = this.cache.get(id);
+    if (entry) this.cachedBytes -= entry.bytes.length;
+    this.cache.delete(id);
+  }
+  revoke(id) {
+    this.resources.get(id)?.controller?.abort();
+    this.resources.delete(id);
+    this.evict(id);
+  }
+  release(documentPath) {
+    const document = this.documents.get(documentPath);
+    if (!document) return;
+    for (const id of document.values()) this.revoke(id);
+    document.clear();
   }
   async load(id) {
     const resource = this.resources.get(id);
@@ -143,10 +202,22 @@ class ImageResources {
       const timer = setTimeout(() => resource.controller.abort(), this.timeout);
       resource.pending = (async () => {
         const { type, value } = resource.location;
-        const bytes = type === 'remote' ? await download(value, resource.controller.signal, this.fetcher)
+        const version = type === 'local' ? await localVersion(value) : type;
+        const old = this.cache.get(id);
+        this.evict(id);
+        const valid = old?.version === version && (type !== 'remote' || Date.now() - old.created < 60000);
+        const bytes = valid ? old.bytes : type === 'remote' ? await download(value, resource.controller.signal, this.fetcher)
           : type === 'data' ? decodeData(value) : await readLocal(value);
         if (!this.resources.has(id) || resource.controller.signal.aborted) throw new Error('图片加载已取消。');
         const format = imageType(bytes);
+        resource.error = null;
+        resource.version = version;
+        resource.loadedAt = valid ? old.created : Date.now();
+        if (bytes.length <= 8 * 1024 * 1024) {
+          this.cache.set(id, { bytes, version, created: resource.loadedAt });
+          this.cachedBytes += bytes.length;
+          while (this.cachedBytes > 24 * 1024 * 1024 || this.cache.size > 128) this.evict(this.cache.keys().next().value);
+        }
         return { bytes, ...format };
       })().catch((error) => {
         resource.error = imageErrorMessage(error);
@@ -155,14 +226,13 @@ class ImageResources {
     }
     return resource.pending;
   }
-  error(url) { return this.resources.get(url.split('/').pop())?.error || '图片损坏、格式无效或文件不存在。'; }
+  error(url) { return this.resources.get(url.split('?')[0].split('/').pop())?.error || '图片损坏、格式无效或文件不存在。'; }
   disableRemote() {
     for (const document of this.documents.values()) {
       for (const [key, id] of document) {
         const resource = this.resources.get(id);
         if (resource?.location.type === 'remote') {
-          resource.controller?.abort();
-          this.resources.delete(id);
+          this.revoke(id);
           document.delete(key);
         }
       }
@@ -171,7 +241,7 @@ class ImageResources {
   close(documentPath) {
     const document = this.documents.get(documentPath);
     if (!document) return;
-    for (const id of document.values()) { this.resources.get(id)?.controller?.abort(); this.resources.delete(id); }
+    this.release(documentPath);
     this.documents.delete(documentPath);
   }
   closeAll() { for (const key of this.documents.keys()) this.close(key); }

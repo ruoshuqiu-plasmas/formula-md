@@ -1,6 +1,16 @@
-# Formula MD 2.2.1
+# Formula MD 2.3.0（本地版）
 
 Formula MD 是面向 macOS 和 Windows 的 Markdown + LaTeX 阅读器／编辑器。Markdown、代码高亮和 MathJax 数学排版全部在本机完成；网络图片默认关闭，可在设置中单独开启。
+
+## 2.3.0 更新
+
+本地版合并了 2.2.2 的可靠性修复和 2.3.0 的性能改进。继续使用 Electron 44.4.5 与 MathJax 3.2.2。参见[同文稿性能对照](docs/performance-2.3.0.md)和[后续路线](docs/ROADMAP.md)。
+
+- **编辑与切换**。安全的普通文字修改只更新发生变化的文字，保留相邻公式。结构、宏、编号、图片、无法确认的修改和导出走完整排版。阅读时延迟初始化源码框，编辑时只挂载可视范围附近的高亮和行号。恢复会话时优先载入当前文档。
+- **保存与恢复**。保存前重新核对磁盘版本。遇到冲突可取消、另存新副本或明确覆盖，后台标签也会显示冲突。恢复的草稿保留未保存状态，默认不改动原件。另存副本后，当前标签改为编辑副本，文内相对路径也会以新目录为准。
+- **本机草稿**。第一次修改立即请求写入，其后连续输入约每 350 毫秒合并一次。草稿以明文 JSON 保存在应用用户数据目录的 `drafts/`，不上传。保存完成或确认放弃后删除相应草稿。意外退出可能丢失最后一次写入完成后的输入。敏感文档请留意本机草稿和设备访问权限。
+- **阅读和导航**。修复逐字输入中文时的漏匹配。宏和编号在完整排版时重置，检测到未定义命令或公式错误时单独提示。点击相对 Markdown 链接可打开目标文档和标题，使用标签栏左侧返回按钮或阅读时按 `Alt/Option+←` 回到原位。
+- **资源回收**。至多缓存一篇符合条件的上次排版。多图文档按视口加载，导出前处理全部图片。关闭最后一页会清空正文、编辑器、排版记录与图片任务。
 
 ## 2.2.1 更新
 
@@ -66,6 +76,8 @@ Formula MD 是面向 macOS 和 Windows 的 Markdown + LaTeX 阅读器／编辑�
 pnpm install --frozen-lockfile
 pnpm start                    # 编译 macOS 桥接并启动
 pnpm test                     # 纯逻辑测试
+pnpm test:reader              # 隔离会话中的编辑、文件保护、异常恢复、公式、图片和 PDF
+pnpm bench:reader             # macOS 上交替复测两个版本，各三轮
 pnpm test:appearance           # 隔离会话的真实 Electron 功能检查
 pnpm bench:appearance         # 长公式文档的短时性能样本
 pnpm preview:glass            # 独立数据目录的 macOS 玻璃预览，可与已安装应用并行
@@ -84,7 +96,7 @@ macOS 原生界面使用三个 clear 玻璃按钮组，标签、目录及最近�
 
 界面检查的报告、截图和 PDF 位于 `dist/qa-v2/`；性能样本位于 `dist/glass-qa/`。检查不使用真实用户会话，CI 覆盖 macOS 26、macOS 15 和 Windows x64。性能数据仅代表所用机器和短时样本。
 
-[下载 Formula MD 2.2.1](https://github.com/ruoshuqiu-plasmas/formula-md/releases/tag/v2.2.1)。macOS 发布包未进行 Developer ID 签名或 Apple 公证，Windows 安装程序未签名，首次运行可能出现系统提示。Release 同时提供安装包、blockmap 和 SHA-256 校验清单。
+已发布的上一版可从 [Formula MD 2.2.1](https://github.com/ruoshuqiu-plasmas/formula-md/releases/tag/v2.2.1) 下载。macOS 发布包未进行 Developer ID 签名或 Apple 公证，Windows 安装程序未签名，首次运行可能出现系统提示。Release 同时提供安装包、blockmap 和 SHA-256 校验清单。
 
 ## 实现边界
 

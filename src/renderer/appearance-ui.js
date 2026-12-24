@@ -46,7 +46,11 @@ function applyAppearance(appearance) {
   window.GlassEffects.refresh();
   refreshNativeUI();
   if (previous && previous.settings.allowRemoteImages !== settings.allowRemoteImages && activeTab()) {
-    renderActiveTab({ fromEditor: true });
+    cancelArticleImages();
+    if (state.exportingPdf) {
+      state.renderId++;
+      state.pendingExternal.set('images', () => renderActiveTab({ fromEditor: true }));
+    } else renderActiveTab({ fromEditor: true });
   }
 }
 async function updateSettings(patch) {

@@ -6,6 +6,17 @@ const state = {
   tabs: new Map(),
   activePath: null,
   mathCount: 0,
+  view: null,
+  cachedView: null,
+  renderQueue: Promise.resolve(),
+  highlightSource: null,
+  highlightRows: null,
+  lineWindow: null,
+  lineHeight: 0,
+  composing: false,
+  navigation: [],
+  switchId: 0,
+  pendingExternal: new Map(),
   searchMarks: [],
   currentMark: -1,
   renderId: 0,
@@ -20,6 +31,7 @@ const state = {
   scrollAnchors: [],
   ignoredScroll: null,
   editorLineCount: 1,
+  editorTab: null,
   imagesReady: Promise.resolve(),
   restoringPositions: false
 };
@@ -38,6 +50,7 @@ const elements = {
   closeSettings: document.querySelector('#closeSettings'),
   resetColors: document.querySelector('#resetColors'),
   addTabButton: document.querySelector('#addTabButton'),
+  backButton: document.querySelector('#backButton'),
   article: document.querySelector('#article'),
   contentScroller: document.querySelector('#contentScroller'),
   documentArea: document.querySelector('#documentArea'),
@@ -205,6 +218,10 @@ function createTab(documentData, restored = {}) {
     document: documentData,
     lastSavedContent: documentData.content,
     dirty: false,
+    conflict: false,
+    recovered: false,
+    draftTimer: null,
+    revision: 0,
     saving: false,
     isEditing: typeof restored.isEditing === 'boolean' ? restored.isEditing : state.editModePreference,
     previewPosition: normalizePosition(restored.preview),
@@ -217,16 +234,19 @@ function createTab(documentData, restored = {}) {
 function syncActiveTabFromView() {
   const tab = activeTab();
   if (!tab) return;
-  tab.document = { ...tab.document, content: elements.sourceEditor.value };
+  // The input handler owns the text revision. A hidden textarea can be empty
+  // and normalizes CRLF, so it must never be used as a document snapshot.
   tab.previewPosition = positionFor(elements.contentScroller);
-  tab.editorPosition = positionFor(elements.sourceEditor);
-  tab.selectionStart = elements.sourceEditor.selectionStart;
-  tab.selectionEnd = elements.sourceEditor.selectionEnd;
+  if (tab.isEditing && state.editorTab === tab) {
+    tab.editorPosition = positionFor(elements.sourceEditor);
+    tab.selectionStart = elements.sourceEditor.selectionStart;
+    tab.selectionEnd = elements.sourceEditor.selectionEnd;
+  }
   schedulePersistSession();
 }
 
 function anyDirtyTabs() {
-  return [...state.tabs.values()].some((tab) => tab.dirty);
+  return [...state.tabs.values()].some((tab) => tab.dirty || tab.saving);
 }
 
 function updateWindowTitle() {
@@ -243,7 +263,7 @@ function refreshDirtyUI() {
   const dirty = Boolean(tab?.dirty);
   elements.saveButton.disabled = !dirty || Boolean(tab?.saving);
   elements.saveButtonText.textContent = tab?.saving ? '保存中…' : '保存';
-  elements.editStatus.textContent = dirty ? '未保存' : '已保存';
+  elements.editStatus.textContent = tab?.conflict ? '磁盘已改变' : tab?.recovered ? '恢复草稿' : dirty ? '未保存' : '已保存';
   elements.editStatus.classList.toggle('unsaved', dirty);
   elements.editStatus.classList.toggle('saved', !dirty);
   elements.documentTitle.classList.toggle('dirty', dirty);
@@ -256,46 +276,69 @@ function refreshDirtyUI() {
 function setDirty(dirty) {
   const tab = activeTab();
   if (!tab) return;
-  tab.dirty = Boolean(dirty);
-  refreshDirtyUI();
+  const changed = tab.dirty !== dirty;
+  tab.dirty = dirty;
+  if (dirty) scheduleDraft(tab, changed);
+  else if (changed) updateDraft(tab);
+  if (changed) refreshDirtyUI();
 }
 
 function renderTabs() {
-  elements.tabList.replaceChildren();
+  let layoutChanged = false;
+  for (const item of [...elements.tabList.children]) {
+    if (!state.tabs.has(item.dataset.path)) { item.remove(); layoutChanged = true; }
+  }
   elements.tabBar.hidden = state.tabs.size === 0;
 
+  let index = 0;
   for (const [filePath, tab] of state.tabs) {
-    const item = document.createElement('div');
-    item.className = 'document-tab';
-    item.classList.toggle('active', filePath === state.activePath);
+    let item = tab.item;
+    if (!item || item.dataset.path !== filePath) {
+      layoutChanged = true;
+      item = document.createElement('div');
+      tab.item = item;
+      item.className = 'document-tab';
+      item.dataset.path = filePath;
+      const activateButton = document.createElement('button');
+      activateButton.type = 'button';
+      activateButton.className = 'tab-activate';
+      activateButton.setAttribute('role', 'tab');
+      activateButton.setAttribute('aria-selected', String(filePath === state.activePath));
+      activateButton.innerHTML = '<span class="tab-file-icon">MD</span><span class="tab-title"></span><span class="tab-dirty" aria-label="未保存"></span>';
+      activateButton.querySelector('.tab-title').textContent = tab.document.name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '');
+      activateButton.addEventListener('click', () => switchTab(filePath));
+
+      const closeButton = document.createElement('button');
+      closeButton.type = 'button';
+      closeButton.className = 'tab-close';
+      closeButton.title = `关闭 ${tab.document.name}`;
+      closeButton.setAttribute('aria-label', `关闭 ${tab.document.name}`);
+      closeButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>';
+      closeButton.addEventListener('click', () => closeTab(filePath));
+
+      item.addEventListener('auxclick', (event) => {
+        if (event.button === 1) closeTab(filePath);
+      });
+      item.append(activateButton, closeButton);
+      elements.tabList.insertBefore(item, elements.tabList.children[index] || null);
+    }
+    index++;
+    const selected = filePath === state.activePath;
+    if (item.classList.contains('active') !== selected || item.classList.contains('conflict') !== tab.conflict) layoutChanged = true;
+    item.classList.toggle('active', selected);
     item.classList.toggle('dirty', tab.dirty);
-    item.dataset.path = filePath;
-    item.title = filePath;
-
-    const activateButton = document.createElement('button');
-    activateButton.type = 'button';
-    activateButton.className = 'tab-activate';
-    activateButton.setAttribute('role', 'tab');
-    activateButton.setAttribute('aria-selected', String(filePath === state.activePath));
-    activateButton.innerHTML = '<span class="tab-file-icon">MD</span><span class="tab-title"></span><span class="tab-dirty" aria-label="未保存"></span>';
-    activateButton.querySelector('.tab-title').textContent = tab.document.name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '');
-    activateButton.addEventListener('click', () => switchTab(filePath));
-
-    const closeButton = document.createElement('button');
-    closeButton.type = 'button';
-    closeButton.className = 'tab-close';
-    closeButton.title = `关闭 ${tab.document.name}`;
-    closeButton.setAttribute('aria-label', `关闭 ${tab.document.name}`);
-    closeButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>';
-    closeButton.addEventListener('click', () => closeTab(filePath));
-
-    item.addEventListener('auxclick', (event) => {
-      if (event.button === 1) closeTab(filePath);
-    });
-    item.append(activateButton, closeButton);
-    elements.tabList.append(item);
+    item.classList.toggle('conflict', tab.conflict);
+    const status = tab.conflict ? '磁盘已改变' : tab.recovered ? '恢复草稿' : '';
+    const label = tab.document.name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '');
+    const title = status ? `${status} · ${label}` : label;
+    const button = item.querySelector('.tab-activate');
+    if (button.querySelector('.tab-title').textContent !== title) button.querySelector('.tab-title').textContent = title;
+    button.setAttribute('aria-selected', String(selected));
+    button.setAttribute('aria-label', `${title}${tab.dirty ? '，未保存' : ''}`);
+    item.title = `${filePath}${status ? ' · ' + status : ''}${tab.recovered ? ' · ' + tab.recoveredAt : ''}`;
   }
 
+  if (!layoutChanged) return;
   window.GlassEffects.syncChrome(true);
   requestAnimationFrame(() => {
     elements.tabList.querySelector('.document-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -328,7 +371,7 @@ function scrollContentToElement(element, alignment = 'start') {
   const maximum = Math.max(0, elements.contentScroller.scrollHeight - elements.contentScroller.clientHeight);
   elements.contentScroller.scrollTo({
     top: Math.max(0, Math.min(maximum, top)),
-    behavior: 'smooth'
+    behavior: currentAppearance?.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
   });
 }
 
@@ -391,34 +434,85 @@ function countWords(content) {
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/\$\$[\s\S]*?\$\$/g, ' ')
     .replace(/[`*_>#\[\]()!-]/g, ' ');
-  const chinese = withoutMarkup.match(/[\p{Script=Han}]/gu)?.length || 0;
-  const latin = withoutMarkup.match(/[\p{L}\p{N}]+/gu)?.length || 0;
-  return chinese + latin;
+  let count = 0;
+  const chinese = /\p{Script=Han}/gu;
+  const latin = /[\p{L}\p{N}]+/gu;
+  while (chinese.test(withoutMarkup)) count++;
+  while (latin.test(withoutMarkup)) count++;
+  return count;
 }
 
 function updateLineNumbers() {
-  const lineCount = Math.max(1, elements.sourceEditor.value.split('\n').length);
+  let lineCount = 1;
+  const source = elements.sourceEditor.value;
+  for (let i = source.indexOf('\n'); i >= 0; i = source.indexOf('\n', i + 1)) lineCount++;
   state.editorLineCount = lineCount;
-  elements.lineNumbers.textContent = Array.from({ length: lineCount }, (_value, index) => index + 1).join('\n');
-  elements.lineNumbers.style.transform = `translateY(${-elements.sourceEditor.scrollTop}px)`;
+  if (lineCount > 150) {
+    const editor = elements.sourceEditor;
+    const style = getComputedStyle(editor);
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    state.lineHeight = editor.scrollHeight > editor.clientHeight
+      ? (editor.scrollHeight - padding) / lineCount : parseFloat(style.lineHeight);
+  } else state.lineHeight = 0;
+  syncLineNumbers();
+}
+
+function syncLineNumbers() {
+  const top = elements.sourceEditor.scrollTop;
+  const height = state.lineHeight;
+  const count = state.editorLineCount;
+  const visible = height ? Math.ceil(elements.sourceEditor.clientHeight / height) : count;
+  const first = height ? Math.max(0, (Math.floor(top / height / 25) - 1) * 25) : 0;
+  const end = height ? Math.min(count, first + visible + 75) : count;
+  if (state.lineWindow?.first !== first || state.lineWindow.end !== end) {
+    state.lineWindow = { first, end };
+    elements.lineNumbers.textContent = Array.from({ length: end - first }, (_, i) => first + i + 1).join('\n');
+    mountHighlight();
+  }
+  elements.lineNumbers.style.transform = `translateY(${first * height - top}px)`;
+}
+
+function mountHighlight() {
+  if (!state.highlightRows || !state.lineWindow) return;
+  const { first, end } = state.lineWindow;
+  const rows = state.highlightRows.slice(first, end);
+  elements.sourceHighlight.innerHTML = rows.map((row) => `<span>${row}</span>`).join('\n');
 }
 
 function syncSourceHighlightScroll() {
-  elements.sourceHighlight.style.transform = `translate(${-elements.sourceEditor.scrollLeft}px, ${-elements.sourceEditor.scrollTop}px)`;
+  const offset = (state.lineWindow?.first || 0) * state.lineHeight;
+  elements.sourceHighlight.style.transform = `translate(${-elements.sourceEditor.scrollLeft}px, ${offset - elements.sourceEditor.scrollTop}px)`;
 }
 
 function updateSourceHighlight() {
   if (state.highlightFrame !== null) cancelAnimationFrame(state.highlightFrame);
   state.highlightFrame = null;
-  try {
-    elements.sourceHighlight.innerHTML = window.MarkdownSourceHighlighter.highlight(
-      elements.sourceEditor.value,
-      window.hljs,
-      window.MathProtector
-    );
-  } catch (error) {
-    console.error('Markdown source highlighting failed:', error);
-    elements.sourceHighlight.textContent = elements.sourceEditor.value;
+  if (!activeTab()?.isEditing || state.composing) return;
+  const source = elements.sourceEditor.value;
+  if (state.highlightSource === source) return;
+  const previous = state.highlightSource;
+  state.highlightSource = source;
+  const plain = source.length > 2 * 1024 * 1024 || state.editorLineCount > 100000;
+  elements.sourceEditorStage.classList.toggle('plain-source', plain);
+  if (plain) {
+    state.highlightRows = null;
+    elements.sourceHighlight.replaceChildren();
+    return;
+  }
+  const change = window.Preview.changedLine(previous, source, state.highlightRows);
+  if (change) {
+    state.highlightRows[change.index] = change.next;
+    const line = elements.sourceHighlight.children[change.index - state.lineWindow.first];
+    if (line) line.textContent = change.next;
+  } else {
+    const highlighter = window.MarkdownSourceHighlighter;
+    try {
+      state.highlightRows = highlighter.splitHighlight(highlighter.highlight(source, window.hljs, window.MathProtector));
+    } catch (error) {
+      console.error('Markdown source highlighting failed:', error);
+      state.highlightRows = source.split('\n').map(highlighter.escapeHtml);
+    }
+    mountHighlight();
   }
   syncSourceHighlightScroll();
 }
@@ -435,10 +529,15 @@ function updateEditorDecorations(deferHighlight = false) {
 }
 
 function updateEditorPosition() {
+  if (!activeTab()?.isEditing || state.editorTab !== activeTab()) return;
   const cursor = elements.sourceEditor.selectionStart;
-  const beforeCursor = elements.sourceEditor.value.slice(0, cursor);
-  const line = (beforeCursor.match(/\n/g)?.length || 0) + 1;
-  const lastBreak = beforeCursor.lastIndexOf('\n');
+  const value = elements.sourceEditor.value;
+  let lastBreak = -1;
+  let line = 1;
+  for (let next = value.indexOf('\n'); next >= 0 && next < cursor; next = value.indexOf('\n', next + 1)) {
+    lastBreak = next;
+    line++;
+  }
   const column = cursor - lastBreak;
   elements.editorPosition.textContent = `第 ${line} 行，第 ${column} 列`;
   const tab = activeTab();
@@ -477,7 +576,7 @@ function scrollContentOffset(rect, scrollerRect, edge) {
 function rebuildScrollAnchors() {
   if (state.scrollMapFrame !== null) cancelAnimationFrame(state.scrollMapFrame);
   state.scrollMapFrame = null;
-  if (!activeTab() || elements.article.hidden) {
+  if (!activeTab()?.isEditing || elements.article.hidden) {
     state.scrollAnchors = [];
     return;
   }
@@ -505,7 +604,7 @@ function rebuildScrollAnchors() {
 }
 
 function scheduleScrollAnchorRebuild() {
-  if (state.scrollMapFrame !== null) return;
+  if (!activeTab()?.isEditing || state.scrollMapFrame !== null) return;
   state.scrollMapFrame = requestAnimationFrame(rebuildScrollAnchors);
 }
 
@@ -573,7 +672,8 @@ function scheduleScrollSync(source) {
 
 function setEditMode(editing, remember = true, syncOnShow = true) {
   const tab = activeTab();
-  if (!tab) return;
+  if (!tab || (remember && state.exportingPdf)) return;
+  if (remember && tab.isEditing && !editing) syncActiveTabFromView();
   tab.isEditing = Boolean(editing);
   if (remember) {
     state.editModePreference = tab.isEditing;
@@ -593,9 +693,15 @@ function setEditMode(editing, remember = true, syncOnShow = true) {
   elements.editStatusSeparator.hidden = !tab.isEditing;
 
   if (tab.isEditing) {
+    if (state.editorTab !== tab) {
+      state.editorTab = tab;
+      elements.sourceEditor.value = tab.document.content;
+      elements.sourceEditor.setSelectionRange(tab.selectionStart, tab.selectionEnd);
+    }
     updateEditorDecorations();
     updateEditorPosition();
     requestAnimationFrame(() => {
+      if (activeTab() !== tab || !tab.isEditing) return;
       // Switching to the split layout changes preview wrapping and therefore
       // every visual anchor position. Measure after the new grid has laid out.
       rebuildScrollAnchors();
@@ -604,13 +710,22 @@ function setEditMode(editing, remember = true, syncOnShow = true) {
     });
   } else {
     elements.sourceEditor.blur();
+    state.highlightSource = state.highlightRows = null;
+    elements.sourceHighlight.replaceChildren();
+    state.lineWindow = null;
+    elements.lineNumbers.replaceChildren();
   }
   refreshDirtyUI();
   schedulePersistSession();
 }
 
 function clearSearch(resetInput = false) {
-  state.searchMarks.forEach((mark) => mark.replaceWith(document.createTextNode(mark.textContent)));
+  const parents = new Set();
+  for (const mark of state.searchMarks) {
+    if (mark.parentNode) parents.add(mark.parentNode);
+    mark.replaceWith(document.createTextNode(mark.textContent));
+  }
+  for (const parent of parents) parent.normalize();
   state.searchMarks = [];
   state.currentMark = -1;
   elements.searchCount.textContent = '';
@@ -625,7 +740,7 @@ function restoreTabPositions(tab, positions = null, options = {}) {
     selectionStart: tab.selectionStart,
     selectionEnd: tab.selectionEnd
   };
-  const filePath = tab.document.path;
+  const renderId = state.renderId;
   state.restoringPositions = true;
   const apply = () => {
     const editorRestored = window.EditorState.restoreDocumentView({
@@ -633,12 +748,14 @@ function restoreTabPositions(tab, positions = null, options = {}) {
       editorElement: elements.sourceEditor,
       target,
       restorePosition,
-      restoreEditor
+      restoreEditor: restoreEditor && tab.isEditing
     });
     if (syncFromEditor) syncScrollPosition(elements.sourceEditor, elements.contentScroller);
-    updateLineNumbers();
-    syncSourceHighlightScroll();
-    if (editorRestored) updateEditorPosition();
+    if (tab.isEditing) {
+      syncLineNumbers();
+      syncSourceHighlightScroll();
+      if (editorRestored) updateEditorPosition();
+    }
   };
 
   // Apply once immediately after MathJax layout, then once more in the next
@@ -646,99 +763,161 @@ function restoreTabPositions(tab, positions = null, options = {}) {
   // backgrounded, where requestAnimationFrame may be paused.
   apply();
   setTimeout(() => {
-    if (state.activePath !== filePath) return;
+    if (renderId !== state.renderId || activeTab() !== tab) return;
     apply();
     state.restoringPositions = false;
     tab.previewPosition = positionFor(elements.contentScroller);
-    tab.editorPosition = positionFor(elements.sourceEditor);
+    if (tab.isEditing) tab.editorPosition = positionFor(elements.sourceEditor);
     schedulePersistSession();
   }, 0);
 }
 
-async function renderActiveTab(options = {}) {
+function renderActiveTab(options = {}) {
   const tab = activeTab();
-  if (!tab) return;
-  const { fromEditor = false, positions = null } = options;
-  const positionTarget = positions || {
-    preview: { ...tab.previewPosition },
-    editor: { ...tab.editorPosition },
-    selectionStart: tab.selectionStart,
-    selectionEnd: tab.selectionEnd
-  };
-  const filePath = state.activePath;
-  const renderId = ++state.renderId;
-  state.restoringPositions = true;
-
+  if (!tab || tab.lazy || (state.exportingPdf && !options.exporting)) return Promise.resolve(false);
   clearTimeout(state.previewTimer);
-  clearSearch(true);
-  if (!fromEditor) {
-    elements.sourceEditor.value = tab.document.content;
-    updateEditorDecorations();
+  const id = ++state.renderId;
+  const path = tab.document.path;
+  const isCurrent = () => id === state.renderId && tab === activeTab() && path === state.activePath;
+  if (!options.fromEditor) {
+    state.restoringPositions = true;
+    if (state.editorTab) elements.sourceEditor.value = '';
+    state.editorTab = null;
+    setEditMode(tab.isEditing, false, false);
   }
-  elements.renderStatus.innerHTML = '<span class="status-dot busy"></span>正在排版';
-  elements.engineStatus.textContent = '正在排版';
+  // MathJax uses one shared document. Serialize asynchronous typesets and skip
+  // superseded requests before parsing, even on A -> B -> A transitions.
+  const task = state.renderQueue.then(() => isCurrent() && renderDocument(tab, options, isCurrent));
+  state.renderQueue = task.catch((error) => {
+    if (isCurrent()) {
+      state.restoringPositions = false;
+      elements.renderStatus.textContent = '排版失败';
+      showToast(error.message || '排版失败');
+    }
+    console.error(error);
+    return false;
+  });
+  return state.renderQueue;
+}
 
-  const protectedSource = window.MathProtector.protectMath(tab.document.content);
-  state.mathCount = protectedSource.math.length;
+function parseDocument(content) {
+  const protectedSource = window.MathProtector.protectMath(content);
   const rendered = markdown.render(protectedSource.source, { sourceLineMap: protectedSource.lineMap });
   const sanitized = window.DOMPurify.sanitize(rendered, {
     USE_PROFILES: { html: true },
-    ADD_ATTR: [
-      'target',
-      'rel',
-      'class',
-      window.ScrollSync.START_ATTRIBUTE,
-      window.ScrollSync.END_ATTRIBUTE
-    ]
+    ADD_ATTR: ['target', 'rel', 'class', window.ScrollSync.START_ATTRIBUTE, window.ScrollSync.END_ATTRIBUTE]
   });
-
   const template = document.createElement('template');
   template.innerHTML = window.MathProtector.restoreMath(sanitized, protectedSource.math);
-  const waitForImages = await prepareArticleImages(template.content, filePath);
-  if (renderId !== state.renderId || filePath !== state.activePath) return;
-  if (window.MathJax.typesetClear) window.MathJax.typesetClear([elements.article]);
-  if (window.MathJax.texReset) window.MathJax.texReset();
-  elements.article.replaceChildren(template.content);
-  state.imagesReady = waitForImages();
-  addCodeCopyButtons();
-  buildOutline();
+  return { fragment: template.content, math: protectedSource.math };
+}
 
-  try {
-    await window.MathJax.startup.promise;
-    if (renderId !== state.renderId || filePath !== state.activePath) return;
-    await window.MathJax.typesetPromise([elements.article]);
-    if (renderId !== state.renderId || filePath !== state.activePath) return;
-    elements.renderStatus.innerHTML = '<span class="status-dot"></span>排版完成';
-    elements.engineStatus.textContent = '引擎就绪';
-  } catch (error) {
-    console.error(error);
-    if (renderId !== state.renderId || filePath !== state.activePath) return;
-    elements.renderStatus.innerHTML = '<span class="status-dot error"></span>部分公式有误';
-    elements.engineStatus.textContent = '存在公式错误';
+async function renderDocument(tab, options, isCurrent) {
+  const { fromEditor = false, positions = null, incremental = false, exporting = false } = options;
+  const { path, content, name } = tab.document;
+  const target = positions || {
+    preview: { ...tab.previewPosition }, editor: { ...tab.editorPosition },
+    selectionStart: tab.selectionStart, selectionEnd: tab.selectionEnd
+  };
+  clearSearch(true);
+  const cached = state.cachedView?.path === path ? state.cachedView : null;
+  if (cached) state.cachedView = null;
+  const reuse = !fromEditor && cached && cached.shape.content === content &&
+    cached.width === innerWidth && cached.editing === tab.isEditing;
+  const parsed = reuse ? null : parseDocument(content);
+  const shape = reuse ? cached.shape : window.Preview.describe(parsed.fragment, content, parsed.math);
+  if (incremental && state.view?.path === path &&
+      window.Preview.patch(elements.article, parsed.fragment, state.view.shape, shape, window.MathProtector)) {
+    state.view.shape = shape;
+    elements.wordCount.textContent = `${countWords(content).toLocaleString('zh-CN')} 字`;
+    state.restoringPositions = false;
+    rebuildScrollAnchors();
+    if (tab.isEditing) syncScrollPosition(elements.sourceEditor, elements.contentScroller);
+    return true;
   }
 
-  elements.documentTitle.textContent = tab.document.name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '');
-  elements.revealButton.textContent = tab.document.path;
-  elements.revealButton.hidden = false;
-  elements.wordCount.textContent = `${countWords(tab.document.content).toLocaleString('zh-CN')} 字`;
-  elements.formulaCount.textContent = `${state.mathCount} 个公式`;
-  elements.welcome.hidden = true;
+  state.restoringPositions = true;
+  elements.renderStatus.innerHTML = '<span class="status-dot busy"></span>正在排版';
+  elements.engineStatus.textContent = '正在排版';
+  await window.MathJax.startup.promise;
+  if (!isCurrent()) return false;
+  const images = reuse ? null : await prepareArticleImages(parsed.fragment, path, exporting);
+  if (!isCurrent()) return false;
+  const last = state.view;
+  state.view = null;
+  const previous = state.tabs.get(last?.path);
+  if (last && last.path !== path && previous && last.shape?.content === previous.document.content) {
+    state.cachedView = window.Typesetting.detach(elements.article, last);
+  }
+  window.Typesetting.clear();
+  state.mathCount = reuse ? cached.items.length : parsed.math.length;
   elements.article.hidden = false;
-  rebuildScrollAnchors();
+  elements.welcome.hidden = true;
+  if (reuse) {
+    window.Typesetting.attach(elements.article, cached);
+    state.imagesReady = Promise.resolve();
+  } else {
+    elements.article.replaceChildren(parsed.fragment);
+    state.imagesReady = images();
+    addCodeCopyButtons();
+  }
+  buildOutline();
+
+  let warning = false;
+  try {
+    if (!reuse) {
+      window.Typesetting.resetInput();
+      await window.MathJax.typesetPromise([elements.article]);
+      if (!isCurrent()) return false;
+      warning = window.Typesetting.diagnose(elements.article);
+    }
+    elements.renderStatus.innerHTML = warning
+      ? '<span class="status-dot error"></span>排版完成，公式待检查'
+      : '<span class="status-dot"></span>排版完成';
+    elements.engineStatus.textContent = warning ? '请检查公式或未定义命令' : '引擎就绪';
+  } catch (error) {
+    console.error(error);
+    if (!isCurrent()) return false;
+    warning = true;
+    elements.renderStatus.innerHTML = '<span class="status-dot error"></span>公式排版失败';
+    elements.engineStatus.textContent = '存在公式错误';
+    if (exporting) throw error;
+  }
+
+  state.view = { path, shape: warning ? null : shape, warning, width: innerWidth, editing: tab.isEditing };
+  elements.documentTitle.textContent = name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '');
+  elements.revealButton.textContent = path;
+  elements.revealButton.hidden = false;
+  elements.wordCount.textContent = `${countWords(content).toLocaleString('zh-CN')} 字`;
+  elements.formulaCount.textContent = `${state.mathCount} 个公式`;
   elements.statusBar.hidden = false;
   elements.searchControl.hidden = false;
   elements.modeControl.hidden = false;
   elements.pdfButton.hidden = false;
-  // A live preview render starts from the current textarea value. Reapplying
-  // the selection captured before asynchronous MathJax layout would move the
-  // caret backwards if the user kept typing while layout was in progress.
-  if (!fromEditor) setEditMode(tab.isEditing, false, false);
-  restoreTabPositions(tab, positionTarget, {
+  rebuildScrollAnchors();
+  restoreTabPositions(tab, target, {
     restoreEditor: !fromEditor,
     syncFromEditor: fromEditor && tab.isEditing
   });
   refreshDirtyUI();
+  return true;
 }
+
+function releaseArticle() {
+  window.Typesetting.clear();
+  if (window.MathJax.startup.document) window.Typesetting.resetInput();
+  elements.article.replaceChildren();
+  state.view = state.cachedView = null;
+  state.mathCount = 0;
+  state.imagesReady = Promise.resolve();
+}
+
+function ignoreMissingTab(filePath) {
+  state.navigation = state.navigation.filter((item) => item.path !== filePath);
+  elements.backButton.hidden = !state.navigation.length;
+  if (state.cachedView?.path === filePath) state.cachedView = null;
+}
+
 
 function showWelcome() {
   state.activePath = null;
@@ -746,6 +925,23 @@ function showWelcome() {
   clearTimeout(state.previewTimer);
   clearSearch(true);
   headingObserver?.disconnect();
+  headingObserver = null;
+  cancelArticleImages();
+  releaseArticle();
+  // An already-running typeset may still settle after close.
+  state.renderQueue = state.renderQueue.then(() => { if (!activeTab()) releaseArticle(); });
+  state.highlightSource = state.highlightRows = null;
+  state.lineWindow = null;
+  state.composing = state.restoringPositions = false;
+  elements.sourceEditorStage.classList.remove('composing', 'plain-source');
+  state.editorTab = null;
+  state.editorLineCount = 1;
+  state.lineHeight = 0;
+  elements.sourceEditor.value = '';
+  elements.lineNumbers.replaceChildren();
+  elements.revealButton.textContent = '';
+  state.navigation = [];
+  elements.backButton.hidden = true;
   elements.outline.replaceChildren();
   elements.outlineSection.hidden = true;
   elements.documentTitle.textContent = '未打开文档';
@@ -763,12 +959,15 @@ function showWelcome() {
   state.scrollMapFrame = null;
   state.scrollAnchors = [];
   state.ignoredScroll = null;
+  if (state.scrollSyncFrame !== null) cancelAnimationFrame(state.scrollSyncFrame);
+  state.scrollSyncSource = state.scrollSyncFrame = null;
   elements.sourceHighlight.textContent = '';
   elements.article.hidden = true;
   elements.welcome.hidden = false;
   elements.statusBar.hidden = true;
   renderTabs();
   updateWindowTitle();
+  refreshNativeUI();
   window.formulaMD.setDocumentEdited(anyDirtyTabs());
   persistSession();
   loadRecents();
@@ -776,7 +975,28 @@ function showWelcome() {
 
 async function switchTab(filePath, saveCurrent = true) {
   const target = state.tabs.get(filePath);
-  if (!target) return;
+  if (!target || state.exportingPdf) return;
+  const request = ++state.switchId;
+  if (target.lazy) {
+    try {
+      const doc = await window.formulaMD.openRecent(filePath);
+      if (!state.tabs.has(filePath)) { window.formulaMD.stopWatching(filePath); return; }
+      if (target.lazy) {
+        target.document = doc;
+        target.lastSavedContent = doc.content;
+        target.lazy = false;
+      }
+      if (request !== state.switchId) return;
+    } catch (error) {
+      if (target.lazy) {
+        state.tabs.delete(filePath);
+        ignoreMissingTab(filePath);
+        renderTabs();
+        showToast(`无法恢复 ${target.document.name}，请检查文件路径和权限。`);
+      }
+      return;
+    }
+  }
   if (saveCurrent && state.activePath && state.activePath !== filePath) syncActiveTabFromView();
   if (state.activePath === filePath && saveCurrent) {
     renderTabs();
@@ -792,18 +1012,25 @@ async function switchTab(filePath, saveCurrent = true) {
   state.scrollAnchors = [];
   state.ignoredScroll = null;
   state.restoringPositions = true;
+  if (state.activePath !== filePath) {
+    cancelArticleImages();
+    state.composing = false;
+    elements.sourceEditorStage.classList.remove('composing');
+  }
   state.activePath = filePath;
-  elements.sourceEditor.value = target.document.content;
   const maximumSelection = target.document.content.length;
   target.selectionStart = Math.min(target.selectionStart, maximumSelection);
   target.selectionEnd = Math.min(target.selectionEnd, maximumSelection);
-  renderTabs();
   await renderActiveTab();
   persistSession();
 }
 
 async function openDocument(documentData, options = {}) {
   const { activate = true, restored = {}, editImmediately = false } = options;
+  if (state.exportingPdf) {
+    state.pendingExternal.set(documentData.path, () => openDocument(documentData, options));
+    return;
+  }
   let tab = state.tabs.get(documentData.path);
   const wasActive = state.activePath === documentData.path;
   const existingPositions = tab
@@ -816,16 +1043,18 @@ async function openDocument(documentData, options = {}) {
     : null;
   if (tab) {
     if (!tab.dirty) {
+      tab.lazy = false;
       tab.document = documentData;
       tab.lastSavedContent = documentData.content;
-    }
+      tab.conflict = false;
+    } else if (documentData.version !== tab.document.version) tab.conflict = true;
   } else {
     tab = createTab(documentData, restored);
     if (editImmediately) tab.isEditing = true;
     state.tabs.set(documentData.path, tab);
   }
 
-  renderTabs();
+  if (!activate) renderTabs();
   if (activate) {
     if (wasActive && !tab.dirty) await renderActiveTab({ positions: existingPositions });
     else await switchTab(documentData.path);
@@ -894,6 +1123,7 @@ async function loadRecents() {
 function showToast(message) {
   const toast = document.createElement('div');
   toast.className = 'toast';
+  toast.setAttribute('role', 'status');
   toast.textContent = message;
   document.body.append(toast);
   requestAnimationFrame(() => toast.classList.add('visible'));
@@ -903,30 +1133,55 @@ function showToast(message) {
   }, 2600);
 }
 
-async function saveTab(tab, renderAfter = false) {
-  if (!tab || !tab.dirty) return true;
-  if (tab.saving) return false;
-  if (tab.document.path === state.activePath) syncActiveTabFromView();
+function updateDraft(tab, discard = false) {
+  clearTimeout(tab.draftTimer);
+  tab.draftTimer = null;
+  const { path, content, version } = tab.document;
+  return window.formulaMD.updateDraft(path, tab.dirty && !discard ? { content, version } : null)
+    .then(() => true, (error) => {
+      showToast(`无法更新本机草稿，${error.message}`);
+      return false;
+    });
+}
+
+function scheduleDraft(tab, immediate = false) {
+  if (immediate) updateDraft(tab);
+  else if (!tab.draftTimer) tab.draftTimer = setTimeout(() => updateDraft(tab), 350);
+}
+
+async function saveTab(tab) {
+  if (tab?.saving || state.exportingPdf) return false;
+  if (!tab?.dirty) return true;
+  const { path, version, content } = tab.document;
   tab.saving = true;
   refreshDirtyUI();
   try {
-    const positions = tab.document.path === state.activePath
-      ? {
-          preview: positionFor(elements.contentScroller),
-          editor: positionFor(elements.sourceEditor),
-          selectionStart: elements.sourceEditor.selectionStart,
-          selectionEnd: elements.sourceEditor.selectionEnd
-        }
-      : null;
-    const savedDocument = await window.formulaMD.saveFile(tab.document.path, tab.document.content);
-    const savedState = window.EditorState.reconcileSavedDocument(savedDocument, tab.document.content);
-    tab.document = savedState.document;
-    tab.lastSavedContent = savedState.lastSavedContent;
-    tab.dirty = savedState.dirty;
-    if (renderAfter && tab.document.path === state.activePath) {
-      await renderActiveTab({ fromEditor: true, positions });
+    const saved = await window.formulaMD.saveFile(path, content, version, tab.recovered);
+    if (saved.canceled) {
+      if (saved.conflict) tab.conflict = true;
+      return false;
     }
-    showToast(`${tab.document.name} 已保存`);
+    const copy = saved.path !== path;
+    if (copy) {
+      await updateDraft(tab, true);
+      window.formulaMD.stopWatching(path);
+      ignoreMissingTab(path);
+      state.tabs = new Map([...state.tabs].map(([key, item]) => [key === path ? saved.path : key, item]));
+      if (state.activePath === path) {
+        state.activePath = saved.path;
+        cancelArticleImages();
+      }
+      tab.item.remove();
+      tab.item = null;
+    }
+    const result = window.EditorState.reconcileSavedDocument(saved, tab.document.content);
+    Object.assign(tab, result, { conflict: false, recovered: false });
+    if (!copy || tab.dirty) await updateDraft(tab);
+    if (copy) {
+      if (activeTab() === tab) await renderActiveTab({ fromEditor: true });
+      loadRecents();
+    }
+    showToast(`${saved.name} 已保存${tab.dirty ? '，仍有新编辑未保存' : ''}`);
     return !tab.dirty;
   } catch (error) {
     showToast(error.message || '保存失败');
@@ -940,14 +1195,14 @@ async function saveTab(tab, renderAfter = false) {
 
 async function saveDocument(closeAfter = false) {
   if (closeAfter) {
-    for (const tab of state.tabs.values()) {
-      if (tab.dirty && !(await saveTab(tab, tab.document.path === state.activePath))) return;
+    for (const tab of [...state.tabs.values()]) {
+      if (tab.dirty && !(await saveTab(tab))) return;
     }
-    window.formulaMD.closeAfterSave();
+    if (!anyDirtyTabs()) window.formulaMD.closeAfterSave();
     return;
   }
   const tab = activeTab();
-  if (tab) await saveTab(tab, true);
+  if (tab) await saveTab(tab);
 }
 
 function nextPaint() {
@@ -960,12 +1215,14 @@ async function exportPdf() {
     showToast('请先打开一份文档');
     return;
   }
-  if (state.exportingPdf) return;
+  if (state.exportingPdf || tab.saving || state.composing) return;
 
   const filePath = tab.document.path;
   syncActiveTabFromView();
   clearTimeout(state.previewTimer);
   state.exportingPdf = true;
+  const revision = tab.revision;
+  elements.sourceEditor.readOnly = true;
   refreshNativeUI();
   elements.pdfButton.disabled = true;
 
@@ -976,14 +1233,16 @@ async function exportPdf() {
       selectionStart: elements.sourceEditor.selectionStart,
       selectionEnd: elements.sourceEditor.selectionEnd
     };
-    await renderActiveTab({ fromEditor: true, positions });
-    if (state.activePath !== filePath) throw new Error('导出期间活动文档已改变。');
+    if (!await renderActiveTab({ fromEditor: true, positions, exporting: true })) throw new Error('导出时文档已改变，请重试。');
     const exportRenderId = state.renderId;
     await state.imagesReady;
     if (exportRenderId !== state.renderId) throw new Error('导出期间文档内容已改变，请重试。');
     if (state.activePath !== filePath) throw new Error('导出期间活动文档已改变。');
     if (document.fonts?.ready) await document.fonts.ready;
     await nextPaint();
+    if (exportRenderId !== state.renderId || revision !== tab.revision || activeTab() !== tab) {
+      throw new Error('导出期间文档内容已改变，请重试。');
+    }
 
     const documentTitle = tab.document.name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '');
     const result = await window.formulaMD.exportPdf(tab.document.path, documentTitle);
@@ -992,21 +1251,33 @@ async function exportPdf() {
     showToast(error.message || 'PDF 保存失败');
   } finally {
     state.exportingPdf = false;
+    elements.sourceEditor.readOnly = false;
     refreshNativeUI();
     elements.pdfButton.disabled = false;
+    const pending = [...state.pendingExternal.values()];
+    state.pendingExternal.clear();
+    for (const apply of pending) await apply();
+    if (activeTab() === tab && revision !== tab.revision) schedulePreview();
   }
 }
 
 async function closeTab(filePath = state.activePath) {
   const tab = state.tabs.get(filePath);
-  if (!tab) return;
+  if (!tab || tab.saving || state.exportingPdf) return;
   if (filePath === state.activePath) syncActiveTabFromView();
   if (tab.dirty) {
+    const revision = tab.revision;
     const response = await window.formulaMD.confirmCloseTab(tab.document.name);
-    if (response === 2) return;
+    if (response === 2 || revision !== tab.revision) return;
     if (response === 0 && !(await saveTab(tab))) return;
+    if (response === 1 && !(await updateDraft(tab, true))) return;
+    if (revision !== tab.revision) { scheduleDraft(tab, true); return; }
+    filePath = tab.document.path;
   }
 
+  clearTimeout(tab.draftTimer);
+  ignoreMissingTab(filePath);
+  for (const anchor of importAnchors) if (anchor.tab === tab) importAnchors.delete(anchor);
   const paths = [...state.tabs.keys()];
   const closingIndex = paths.indexOf(filePath);
   state.tabs.delete(filePath);
@@ -1017,9 +1288,8 @@ async function closeTab(filePath = state.activePath) {
     const nextPath = remaining[Math.min(closingIndex, remaining.length - 1)];
     state.activePath = null;
     if (nextPath) await switchTab(nextPath, false);
-    else showWelcome();
+    if (!activeTab()) await activateFirstAvailable();
   } else {
-    renderTabs();
     refreshDirtyUI();
     persistSession();
   }
@@ -1035,7 +1305,10 @@ function switchRelativeTab(direction) {
 
 function schedulePreview() {
   clearTimeout(state.previewTimer);
+  if (state.composing || state.exportingPdf) return;
   const filePath = state.activePath;
+  const shape = state.view?.path === filePath && state.view.shape;
+  const fast = shape && window.Preview.textChange(shape.content, activeTab().document.content);
   state.previewTimer = setTimeout(() => {
     const tab = activeTab();
     if (!tab || tab.document.path !== filePath) return;
@@ -1045,14 +1318,15 @@ function schedulePreview() {
       selectionStart: elements.sourceEditor.selectionStart,
       selectionEnd: elements.sourceEditor.selectionEnd
     };
-    renderActiveTab({ fromEditor: true, positions });
-  }, 180);
+    renderActiveTab({ fromEditor: true, positions, incremental: Boolean(fast) });
+  }, fast ? 12 : 135);
 }
 
 function searchDocument(query) {
+  if (state.exportingPdf) return;
   clearSearch();
   const needle = query.trim().toLocaleLowerCase('zh-CN');
-  if (!needle) return;
+  if (!needle) { refreshNativeUI(); return; }
 
   const walker = document.createTreeWalker(elements.article, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
@@ -1106,31 +1380,86 @@ function moveSearch(direction) {
   updateSearchSelection();
 }
 
+async function activateFirstAvailable(preferred) {
+  const paths = new Set([preferred, ...state.tabs.keys()]);
+  for (const filePath of paths) {
+    if (activeTab()) return;
+    if (state.tabs.has(filePath)) await switchTab(filePath, false);
+  }
+  if (!activeTab()) showWelcome();
+}
+
 async function restoreSession() {
   const stored = readStoredSession();
-  if (!stored?.paths.length) {
-    showWelcome();
-    return;
+  for (const path of stored?.paths || []) {
+    if (typeof path !== 'string' || !path) continue;
+    const tab = createTab({ path, name: path.split(/[\\/]/).pop(), content: '' }, stored.positions?.[path]);
+    tab.lazy = true;
+    state.tabs.set(path, tab);
   }
-
-  for (const filePath of stored.paths) {
-    try {
-      const documentData = await window.formulaMD.openRecent(filePath);
-      await openDocument(documentData, {
-        activate: false,
-        restored: stored.positions?.[filePath] || {}
-      });
-    } catch {
-      window.formulaMD.stopWatching(filePath);
-    }
+  const drafts = await window.formulaMD.recoverDrafts().catch((error) => {
+    showToast(`草稿恢复失败，${error.message}`);
+    return [];
+  });
+  for (const { path, name, content, version, conflict, time } of drafts) {
+    const tab = createTab({ path, name, content, version }, stored?.positions?.[path]);
+    Object.assign(tab, { recovered: true, dirty: true, isEditing: true, conflict, lastSavedContent: null });
+    state.tabs.set(path, tab);
+    tab.recoveredAt = new Date(time).toLocaleString('zh-CN');
   }
-
-  const initialPath = state.tabs.has(stored.activePath) ? stored.activePath : state.tabs.keys().next().value;
-  if (initialPath) await switchTab(initialPath, false);
-  else showWelcome();
+  if (drafts.length) {
+    refreshDirtyUI();
+    showToast(`已恢复 ${drafts.length} 份本机草稿，原件保持不变。`);
+  }
+  await activateFirstAvailable(stored?.activePath || drafts[0]?.path);
   await loadRecents();
 }
 
+function jumpToFragment(fragment) {
+  const target = fragment && (elements.article.querySelector(`#${CSS.escape(fragment)}`) ||
+    elements.article.querySelector(`#${CSS.escape(slugify(fragment, new Set()))}`));
+  if (target) scrollContentToElement(target);
+  else if (fragment) showToast('没有找到链接指定的位置。');
+  else elements.contentScroller.scrollTop = 0;
+}
+
+async function followLink(href) {
+  const source = activeTab();
+  if (!source || !href || state.exportingPdf) return;
+  if (/^(?:https?:|mailto:)/i.test(href)) return window.formulaMD.openExternal(href);
+  const from = { path: source.document.path, position: positionFor(elements.contentScroller) };
+  try {
+    let fragment;
+    if (href.startsWith('#')) fragment = decodeURIComponent(href.slice(1));
+    else {
+      const result = await window.formulaMD.openLink(from.path, href);
+      if (activeTab() !== source) {
+        if (!state.tabs.has(result.document.path)) window.formulaMD.stopWatching(result.document.path);
+        return;
+      }
+      await openDocument(result.document);
+      if (state.activePath !== result.document.path) return;
+      fragment = result.fragment;
+      await nextPaint();
+      if (state.activePath !== result.document.path) return;
+    }
+    state.navigation.push(from);
+    if (state.navigation.length > 40) state.navigation.shift();
+    elements.backButton.hidden = false;
+    jumpToFragment(fragment);
+  } catch (error) { showToast(error.message || '无法打开文档链接。'); }
+}
+
+async function goBack() {
+  if (!state.navigation.length || state.exportingPdf) return;
+  const target = state.navigation.pop();
+  elements.backButton.hidden = !state.navigation.length;
+  await switchTab(target.path);
+  await nextPaint();
+  if (state.activePath === target.path) restorePosition(elements.contentScroller, target.position);
+}
+
+elements.backButton.addEventListener('click', goBack);
 elements.newButton.addEventListener('click', createFile);
 elements.openButton.addEventListener('click', chooseFile);
 elements.addTabButton.addEventListener('click', chooseFile);
@@ -1166,19 +1495,21 @@ elements.searchInput.addEventListener('keydown', (event) => {
 
 elements.sourceEditor.addEventListener('input', () => {
   const tab = activeTab();
-  if (!tab) return;
+  if (!tab || state.editorTab !== tab) return;
+  state.renderId++;
+  tab.revision++;
   updateImportAnchors(tab, elements.sourceEditor.value);
   tab.document = { ...tab.document, content: elements.sourceEditor.value };
   updateEditorDecorations(true);
   updateEditorPosition();
-  setDirty(elements.sourceEditor.value !== tab.lastSavedContent);
+  setDirty(tab.conflict || elements.sourceEditor.value !== tab.lastSavedContent);
   schedulePreview();
 });
 elements.sourceEditor.addEventListener('scroll', () => {
-  elements.lineNumbers.style.transform = `translateY(${-elements.sourceEditor.scrollTop}px)`;
+  if (activeTab()?.isEditing) syncLineNumbers();
   syncSourceHighlightScroll();
   const tab = activeTab();
-  if (tab && !state.restoringPositions) tab.editorPosition = positionFor(elements.sourceEditor);
+  if (tab?.isEditing && !state.restoringPositions) tab.editorPosition = positionFor(elements.sourceEditor);
   schedulePersistSession();
   if (!consumeSyncedScroll(elements.sourceEditor)) scheduleScrollSync(elements.sourceEditor);
 });
@@ -1188,22 +1519,32 @@ elements.contentScroller.addEventListener('scroll', () => {
   schedulePersistSession();
   if (!consumeSyncedScroll(elements.contentScroller)) scheduleScrollSync(elements.contentScroller);
 });
+new ResizeObserver(() => {
+  if (!activeTab()?.isEditing) return;
+  updateLineNumbers();
+  syncSourceHighlightScroll();
+}).observe(elements.sourceEditorStage);
 const articleResizeObserver = new ResizeObserver(scheduleScrollAnchorRebuild);
 articleResizeObserver.observe(elements.article);
 elements.sourceEditor.addEventListener('click', updateEditorPosition);
 elements.sourceEditor.addEventListener('keyup', updateEditorPosition);
 elements.sourceEditor.addEventListener('select', updateEditorPosition);
 elements.sourceEditor.addEventListener('compositionstart', () => {
+  clearTimeout(state.previewTimer);
+  state.composing = true;
   elements.sourceEditorStage.classList.add('composing');
 });
-elements.sourceEditor.addEventListener('compositionend', () => {
+function finishComposition() {
+  if (!state.composing) return;
+  state.composing = false;
   elements.sourceEditorStage.classList.remove('composing');
   updateSourceHighlight();
-});
-elements.sourceEditor.addEventListener('blur', () => {
-  elements.sourceEditorStage.classList.remove('composing');
-});
+  schedulePreview();
+}
+elements.sourceEditor.addEventListener('compositionend', finishComposition);
+elements.sourceEditor.addEventListener('blur', finishComposition);
 elements.sourceEditor.addEventListener('keydown', (event) => {
+  if (event.isComposing || state.composing || state.exportingPdf) return;
   if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey) {
     event.preventDefault();
     elements.sourceEditor.setRangeText(
@@ -1224,18 +1565,15 @@ elements.sourceEditor.addEventListener('keydown', (event) => {
 elements.article.addEventListener('click', (event) => {
   const link = event.target.closest('a');
   if (!link) return;
-  const href = link.getAttribute('href');
-  if (href?.startsWith('#')) {
-    event.preventDefault();
-    const targetId = decodeURIComponent(href.slice(1));
-    scrollContentToElement(document.getElementById(targetId));
-    return;
-  }
   event.preventDefault();
-  if (href) window.formulaMD.openExternal(link.href);
+  followLink(link.getAttribute('href'));
 });
 
 document.addEventListener('keydown', (event) => {
+  if (event.altKey && event.key === 'ArrowLeft' && !event.isComposing && document.activeElement !== elements.sourceEditor) {
+    event.preventDefault();
+    goBack();
+  }
   if (event.ctrlKey && event.key === 'Tab') {
     event.preventDefault();
     switchRelativeTab(event.shiftKey ? -1 : 1);
@@ -1274,37 +1612,54 @@ document.addEventListener('drop', async (event) => {
 });
 
 window.addEventListener('beforeunload', () => {
+  for (const tab of state.tabs.values()) if (tab.draftTimer) updateDraft(tab);
   syncActiveTabFromView();
   persistSession();
 });
 
-window.formulaMD.onDocumentCreated((documentData) => openDocument(documentData, { editImmediately: true }));
-window.formulaMD.onDocumentOpened((documentData) => openDocument(documentData));
-window.formulaMD.onDocumentChanged(async (documentData) => {
+window.formulaMD.onDocumentCreated((doc) => state.startup.then(() => openDocument(doc, { editImmediately: true })));
+window.formulaMD.onDocumentOpened((doc) => state.startup.then(() => openDocument(doc)));
+
+async function handleDiskChange(documentData) {
   const tab = state.tabs.get(documentData.path);
-  if (!tab) return;
-  if (tab.dirty) {
-    if (documentData.path === state.activePath) showToast('文件在外部发生变化；当前未保存内容已保留');
+  if (!tab || tab.lazy || tab.document.version === documentData.version) return;
+  if (state.exportingPdf) {
+    state.pendingExternal.set(documentData.path, () => handleDiskChange(documentData));
     return;
   }
+  if (tab.dirty || tab.saving) {
+    tab.conflict = true;
+    refreshDirtyUI();
+    showToast(`${tab.document.name} 在外部发生变化，当前编辑已保留。`);
+    return;
+  }
+  if (tab === activeTab()) syncActiveTabFromView();
   tab.document = documentData;
   tab.lastSavedContent = documentData.content;
-  if (documentData.path === state.activePath) {
-    syncActiveTabFromView();
-    const positions = {
-      preview: tab.previewPosition,
-      editor: tab.editorPosition,
-      selectionStart: tab.selectionStart,
-      selectionEnd: tab.selectionEnd
-    };
-    tab.document = documentData;
-    elements.sourceEditor.value = documentData.content;
+  tab.conflict = false;
+  if (state.cachedView?.path === documentData.path) state.cachedView = null;
+  if (tab === activeTab()) {
     showToast('检测到文件更新，已重新排版');
-    await renderActiveTab({ positions });
+    await renderActiveTab();
   }
-});
+}
+window.formulaMD.onDocumentChanged(handleDiskChange);
 window.formulaMD.onDocumentError((error) => {
+  const tab = state.tabs.get(error?.path);
+  if (tab) {
+    tab.conflict = true;
+    refreshDirtyUI();
+  }
   showToast(typeof error === 'string' ? error : error?.message || '文档读取失败');
+});
+window.formulaMD.onDiscardRequested(async () => {
+  const dirty = [...state.tabs.values()].filter((tab) => tab.dirty);
+  if ([...state.tabs.values()].some((tab) => tab.saving)) return;
+  const revisions = dirty.map((tab) => tab.revision);
+  const cleared = await Promise.all(dirty.map((tab) => updateDraft(tab, true)));
+  if (cleared.every(Boolean) && dirty.every((tab, i) => tab.revision === revisions[i]) &&
+      ![...state.tabs.values()].some((tab) => tab.dirty && !dirty.includes(tab))) window.formulaMD.closeAfterSave();
+  else for (const tab of dirty) if (tab.dirty) scheduleDraft(tab, true);
 });
 window.formulaMD.onFocusSearch(async () => {
   if (!activeTab()) return;
@@ -1325,8 +1680,7 @@ window.formulaMD.onSaveRequested((closeAfter) => saveDocument(closeAfter));
 setupSettings();
 setupImageActions();
 initializeTheme().catch((error) => showToast(error.message));
-loadRecents();
-restoreSession();
+state.startup = restoreSession();
 window.MathJax.startup.promise
   .then(() => {
     elements.engineStatus.textContent = '引擎就绪';

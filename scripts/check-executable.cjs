@@ -6,11 +6,12 @@ const os = require('node:os');
 const net = require('node:net');
 const assert = require('node:assert/strict');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'formula-binary-'));
-const output = path.resolve(__dirname, '../dist/qa-v2', `executable-${process.platform}`);
+const dist = path.resolve(process.env.FORMULA_MD_QA_DIST || path.resolve(__dirname, '../dist'));
+const output = path.join(dist, 'qa-v2', `executable-${process.platform}`);
 fs.mkdirSync(output, { recursive: true });
 const executable = process.platform === 'darwin'
-  ? path.resolve(__dirname, `../dist/mac-${process.arch}/Formula MD.app/Contents/MacOS/Formula MD`)
-  : path.resolve(__dirname, '../dist/win-unpacked/Formula MD.exe');
+  ? path.resolve(dist, `mac-${process.arch}/Formula MD.app/Contents/MacOS/Formula MD`)
+  : path.resolve(dist, 'win-unpacked/Formula MD.exe');
 const document = path.join(profile, 'binary-check.md');
 fs.writeFileSync(path.join(profile, 'image.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="green"/></svg>');
 fs.writeFileSync(document, '# 安装包检查\n\n$x^2$\n\n![图](image.svg)');
@@ -62,6 +63,7 @@ let child, socket, exit, log = '';
   }
   const result = await evaluate(`(async () => {
     await window.MathJax.startup.promise;
+    await state.startup;
     await openDocument(await window.formulaMD.openRecent(${JSON.stringify(document)}));
     await state.imagesReady;
     await window.formulaMD.writeSettings({palette:'ultra-violet'});

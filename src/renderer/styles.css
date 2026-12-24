@@ -489,6 +489,11 @@ button {
   display: block;
 }
 
+.document-tab.conflict .tab-title {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
 .tab-close {
   z-index: 1;
   display: grid;
@@ -1010,6 +1015,7 @@ button {
   visibility: hidden;
 }
 
+.source-editor-stage.plain-source textarea,
 .source-editor-stage.composing textarea {
   color: var(--text);
   -webkit-text-fill-color: var(--text);

@@ -4,7 +4,7 @@
 
 ## 项目概览
 
-Formula MD 是一个面向 macOS 和 Windows 的**离线** Markdown + LaTeX 阅读器/编辑器（Electron 应用，版本 2.2.1）。核心能力：用 MathJax 排版数学公式，并在 Markdown 解析前保护公式源码，避免下划线、星号和反斜杠被 Markdown 语法提前改写。
+Formula MD 是一个面向 macOS 和 Windows 的**离线** Markdown + LaTeX 阅读器/编辑器（Electron 应用，版本 2.3.0）。核心能力：用 MathJax 排版数学公式，并在 Markdown 解析前保护公式源码，避免下划线、星号和反斜杠被 Markdown 语法提前改写。
 
 主要功能：
 
@@ -41,11 +41,14 @@ npm run dist:win   # Windows x64 NSIS 安装程序
 
 ```
 src/
+  documents.js  # 磁盘快照、保存前复核、原子替换、本机草稿与文档间链接
   main.js       # Electron 主进程：窗口、菜单、文件读写、文件监听、PDF 导出、IPC
   preload.js    # contextBridge，向渲染进程暴露 window.formulaMD API
   renderer/
     index.html                     # 页面结构 + CSP 头；按顺序加载依赖与本地脚本
     app.js                         # 渲染进程主逻辑：标签页管理、渲染管线、编辑器、搜索、大纲、主题、会话持久化
+    preview.js                     # 普通文本变化判定、清理后结构核对与节点复用
+    typesetting.js                 # MathJax 3.2 输入隔离、单篇有界缓存与清理
     math-protector.js              # 公式保护：把数学源码替换为占位符，解析后还原
     markdown-source-highlighter.js # 编辑器面板中 Markdown 源码的语法高亮
     editor-state.js                # 视图位置恢复与保存文档状态对账的纯函数
@@ -63,7 +66,7 @@ dist/             # 打包产物
 
 - 单窗口应用；启动时 `app.setName('Formula MD')`，避免开发期共享 user-data 目录
 - 只允许打开/保存 `.md`、`.markdown`、`.mdown`、`.mkd`、`.txt`，单文件上限 **20 MB**
-- macOS 用 `fs.watchFile` 每 750 ms 检查已打开文档的文件状态，按保存时的文件标识、大小与时间戳过滤自身写入，避免休眠唤醒后单文件 `fs.watch` 在 libuv 中崩溃。其他平台保留 `fs.watch` 和保存后 1200 ms 的忽略期。各平台均采用 180 ms 防抖。
+- 各平台均用 `fs.watchFile` 每 750 ms 检查已加载文档的文件状态，按保存时的文件标识、大小与时间戳过滤自身写入，180 ms 防抖。保留 macOS 休眠保护，并跟踪替换式保存。
 - PDF 导出用 `webContents.printToPDF`（A4、页眉页脚、页码），文件名做非法字符清洗
 - 应用菜单（中文）在主进程构建；最近文件存 `userData/recent-files.json`，上限 8 条
 - 未保存更改时拦截窗口关闭，弹出「保存 / 不保存 / 取消」
@@ -83,11 +86,13 @@ dist/             # 打包产物
 4. `MathProtector.restoreMath` 把公式放回（HTML 转义后），写入 `#article`
 5. `MathJax.texReset()` + `typesetPromise` 排版公式
 
-渲染用 `state.renderId` 防止过期结果覆盖新内容。
+完整排版用 `state.renderQueue` 串行执行，`state.renderId` 拦截过期结果。普通文字增量路径同样先完成前四步，核对清理后的所有顶层节点和公式源码，仅更新已确认安全的文本节点。导出强制完整排版。`typesetting.js` 依赖 MathJax 3.2.2 的输入、输出及菜单状态，升级须复测宏、编号、无障碍、切换和清理。
+
+2.3.0 默认使用 V8 `--optimize-for-size`，保留外部指定的 `js-flags`。`pnpm test:reader` 使用临时会话并按计划模拟渲染进程异常退出。`pnpm bench:reader` 在 macOS 复测两个版本，参见 `docs/performance-2.3.0.md`。
 
 ### 可测试模块的 UMD 模式
 
-`math-protector.js`、`markdown-source-highlighter.js`、`editor-state.js` 三个文件使用相同的 UMD 包装（同时挂到 `window.Xxx` 和 `module.exports`），以便既能在浏览器中作为全局脚本加载，又能被 Node 测试 `require`。新写的可独立测试逻辑应沿用这一模式。
+`math-protector.js`、`markdown-source-highlighter.js`、`editor-state.js` 与 `preview.js` 使用相同的 UMD 包装（同时挂到 `window.Xxx` 和 `module.exports`），以便既能在浏览器中作为全局脚本加载，又能被 Node 测试 `require`。新写的可独立测试逻辑应沿用这一模式。
 
 ## 代码风格约定
 

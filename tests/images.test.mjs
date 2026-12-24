@@ -87,3 +87,45 @@ test('turning remote access off cancels an in-flight request; timeouts settle', 
   await assert.rejects(resources.load(item.url.split('/').pop()), /超时/);
   resources.closeAll();
 });
+
+test('repeat loads reuse bytes, changed files invalidate the cache, removed sources and switches revoke access', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'formula-resource-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'a.md');
+  const source = path.join(dir, 'pic.svg');
+  await fs.writeFile(source, svg);
+  const resources = new ImageResources();
+  resources.open(file);
+  const id = resources.prepare(file, ['pic.svg'])[0].url.split('/').pop();
+  const first = await resources.load(id);
+  assert.equal(first.bytes, (await resources.load(id)).bytes);
+  await fs.writeFile(source + '.tmp', svg.toString().replace('120', '270'));
+  await fs.rename(source + '.tmp', source);
+  assert.match((await resources.load(id)).bytes.toString(), /270/);
+  resources.prepare(file, []);
+  await assert.rejects(resources.load(id), /失效/);
+  assert.equal(resources.cachedBytes, 0);
+  resources.prepare(file, ['pic.svg']);
+  resources.release(file);
+  assert.equal(resources.resources.size, 0);
+  resources.assertOpen(file);
+});
+
+test('remote cache has bounded entries, repeated loading reuses a request, permission revocation frees bytes', async () => {
+  let requests = 0;
+  const resources = new ImageResources({ allowRemote: () => true, fetcher: async () => {
+    requests++;
+    return new Response(svg, { headers: { 'content-type': 'image/svg+xml' } });
+  } });
+  const doc = '/test.md';
+  resources.open(doc);
+  const ids = resources.prepare(doc, Array.from({ length: 132 }, (_, i) => 'https://example.com/' + i + '.svg'))
+    .map(({ url }) => url.split('/').pop());
+  for (const id of ids) await resources.load(id);
+  await resources.load(ids.at(-1));
+  assert.equal(requests, ids.length);
+  assert.equal(resources.cache.size, 128);
+  resources.disableRemote();
+  assert.equal(resources.cachedBytes, 0);
+  assert.equal(resources.resources.size, 0);
+});

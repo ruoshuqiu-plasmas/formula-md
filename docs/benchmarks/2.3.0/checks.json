@@ -1,0 +1,420 @@
+{
+  "reader": {
+    "checks": [
+      "undefined macro flagged separately from task completion",
+      "document-defined command works",
+      "undefined macro matches cold open after definition elsewhere",
+      "conflicting definition in a third document",
+      "A → B → C → A",
+      "deleting macro definition returns to cold result",
+      "equation label and reference resolve",
+      "PDF export starts from fresh equation numbering",
+      "showcase includes macros, chemistry, physics and matrices",
+      "offscreen images are deferred",
+      "export decodes even offscreen images, revalidates local bytes and preserves failed placeholders",
+      "switching releases image tasks",
+      "iterative Chinese search and intact DOM",
+      "read mode defers hidden editor work",
+      "windowed highlighting, 266 formulas, 21 headings",
+      "end-of-document line numbers and highlighted source agree",
+      "editor → preview and preview → editor scroll synchronization",
+      "IME holds the preview until composition ends",
+      "composition commits once with caret and math preserved",
+      "plain text next to inline math reuses the existing equations",
+      "export typesets all formulas with source and assistive data intact",
+      "rapid requests select only the final document",
+      "delayed typeset cannot replace a newer numbered document",
+      "relative Markdown link, encoded heading, return to saved location",
+      "background conflict visible in tab and accessible label",
+      "cancel preserves disk and unsaved local edit",
+      "save copy changes the active path and preserves the original",
+      "preflight detects a write before the next watcher poll",
+      "later input remains dirty after the earlier revision is saved",
+      "renderer crash recovery keeps disk untouched and draft dirty",
+      "background session entries restore lazily without reading source",
+      "first activation opens latest bytes",
+      "recovery journal is removed after save",
+      "three repeated long-document cycles release all math records and article nodes",
+      "final close clears source, hidden HTML, menu, math, caches and observers"
+    ],
+    "error": null
+  },
+  "pdf": {
+    "transport-266": {
+      "pages": [
+        {
+          "number": 1,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 858,
+          "footer": "Formula MD 1 / 9"
+        },
+        {
+          "number": 2,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 955,
+          "footer": "Formula MD 2 / 9"
+        },
+        {
+          "number": 3,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 898,
+          "footer": "Formula MD 3 / 9"
+        },
+        {
+          "number": 4,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 971,
+          "footer": "Formula MD 4 / 9"
+        },
+        {
+          "number": 5,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 883,
+          "footer": "Formula MD 5 / 9"
+        },
+        {
+          "number": 6,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 973,
+          "footer": "Formula MD 6 / 9"
+        },
+        {
+          "number": 7,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 1208,
+          "footer": "Formula MD 7 / 9"
+        },
+        {
+          "number": 8,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 1370,
+          "footer": "Formula MD 8 / 9"
+        },
+        {
+          "number": 9,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 642,
+          "footer": "Formula MD 9 / 9"
+        }
+      ],
+      "tagged": true,
+      "sections": 20,
+      "zeta": 116,
+      "chi": 34
+    },
+    "showcase": {
+      "pages": [
+        {
+          "number": 1,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 398,
+          "footer": "Formula MD 1 / 2"
+        },
+        {
+          "number": 2,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 410,
+          "footer": "Formula MD 2 / 2"
+        }
+      ],
+      "tagged": true
+    },
+    "numbered": {
+      "pages": [
+        {
+          "number": 1,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 46,
+          "footer": "Formula MD 1 / 1"
+        }
+      ],
+      "tagged": true
+    },
+    "gallery": {
+      "pages": [
+        {
+          "number": 1,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 140,
+          "footer": "Formula MD 1 / 3"
+        },
+        {
+          "number": 2,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 149,
+          "footer": "Formula MD 2 / 3"
+        },
+        {
+          "number": 3,
+          "width": 594.95996,
+          "height": 841.91998,
+          "characters": 108,
+          "footer": "Formula MD 3 / 3"
+        }
+      ],
+      "tagged": true
+    }
+  },
+  "appearance": {
+    "checks": [
+      "Migrates existing palette without resetting it",
+      "macOS avoids native file watches, reloads a replaced file after simulated wake and preserves dirty edits",
+      "A delayed self-save is ignored while an immediate external edit is reloaded",
+      "Windows drive image addresses survive sanitization for the controlled resolver",
+      "Actual NSToolbar, six native buttons and three glass groups respect accessibility",
+      "Native settings command opens NSPanel",
+      "Native toolbar inset is applied to chrome without moving document text independently",
+      "Visible tabs and sidebar have independent glass material",
+      "Relative, absolute, file URL, data, reference and HTML images decode",
+      "MathJax pipeline still renders protected formulas",
+      "Disabled and missing images show descriptive placeholders",
+      "Remote images default to zero network requests",
+      "Native Chinese search reaches renderer search and count state",
+      "Native segmented control changes document editing mode",
+      "Opt-in remote image renders",
+      "Disabling remote access prevents reload requests",
+      "Image import inserts a portable relative reference and marks dirty",
+      "Image insertion is one undo transaction",
+      "File picker imports the selected image",
+      "Pasting image data creates a PNG and Markdown reference",
+      "Dropping an actual file imports through the preload file-path bridge",
+      "Pending import never modifies the newly activated tab",
+      "Pending import preserves input in the originating document",
+      "Imported images save as ordinary Markdown",
+      "Transparent page preserves full-opacity text and custom page color",
+      "Native color wells and hex fields stay synchronized after palette changes",
+      "Opaque chrome endpoint",
+      "Settings persist atomically to disk",
+      "Reload restores custom appearance and document session",
+      "PDF export completes with resolved images",
+      "Print ignores custom screen colors",
+      "Accessibility forces opaque chrome without replacing saved opacity",
+      "Minimum-size layout contains the document"
+    ],
+    "error": null,
+    "platform": "darwin",
+    "electron": "44.4.5"
+  },
+  "restart": {
+    "passed": true,
+    "error": null
+  },
+  "titlebar": {
+    "checks": [
+      "All three standard window buttons are visible, enabled and receive clicks",
+      "Single titlebar click preserves window bounds",
+      "Titlebar double-click fills the work area without entering fullscreen",
+      "Second titlebar double-click restores the original size and position",
+      "Empty titlebar space also supports maximize and restore",
+      "Fill preference supports maximize and restore",
+      "None and unknown preferences leave the window unchanged",
+      "Minimize preference sends the window to the Dock",
+      "Toolbar controls, glass padding and traffic lights are excluded",
+      "Document content and Control-click do not trigger window zoom",
+      "Non-resizable windows do not zoom",
+      "Events from other windows cannot resize the reader"
+    ],
+    "frames": [
+      {
+        "initial": {
+          "x": 100,
+          "y": 100,
+          "width": 1000,
+          "height": 650
+        },
+        "maximized": {
+          "x": 0,
+          "y": 33,
+          "width": 1470,
+          "height": 830
+        }
+      }
+    ],
+    "error": null
+  },
+  "nativeGlass": {
+    "checks": [
+      "Shared native diffusion and clear glass are attached",
+      "Only known tabs and sidebar controls receive material surfaces",
+      "Visible material tracks .document-tab.active",
+      "Visible material tracks #outline .outline-item",
+      "Visible material tracks #recentList .recent-item",
+      "Visible material tracks #addTabButton",
+      "Document HTML cannot register as interactive chrome",
+      "Press deforms material without moving the hit target",
+      "Material and ambient light settle without a continuing frame loop",
+      "Changing tabs animates the shared selection lens",
+      "Selection lens stops after the switch",
+      "Overflow keeps the lens aligned with the selected tab",
+      "Closing the active tab repositions the lens",
+      "Reduced motion disables tracking and deformation",
+      "Accessibility restores an opaque document background",
+      "Accessibility/activity override {\"reducedTransparency\":true} stops motion",
+      "Accessibility restores an opaque document background",
+      "Accessibility/activity override {\"highContrast\":true} stops motion",
+      "Accessibility/activity override {\"reducedMotion\":true} stops motion",
+      "Accessibility/activity override {\"active\":false} stops motion",
+      "Desktop composition proves stronger chrome transparency and a gently translucent document",
+      "Continuous desktop frames preserve whole-window transparency during light tab hover",
+      "Continuous desktop frames preserve whole-window transparency during dark tab hover",
+      "Palette arctic-frost preserves content opacity",
+      "Palette cloud-saas preserves content opacity",
+      "Palette blush-lavender preserves content opacity",
+      "Palette lilac-mist preserves content opacity",
+      "Palette github-dim preserves content opacity",
+      "Palette midnight-indigo preserves content opacity",
+      "Palette linear-violet preserves content opacity",
+      "Palette stripe-violet preserves content opacity",
+      "Palette ibm-blue preserves content opacity",
+      "Palette vapor-chrome preserves content opacity",
+      "Palette sapphire-ice preserves content opacity",
+      "Palette ultra-violet preserves content opacity",
+      "Editor text remains opaque over one shared translucent page",
+      "Desktop composition proves the editor has the same gentle translucency",
+      "Minimum window layout clears the native toolbar"
+    ],
+    "screenCaptureAvailable": true,
+    "error": null
+  },
+  "transparency": [
+    {
+      "transparency": 0,
+      "chromeDifference": 0,
+      "pageDifference": 0
+    },
+    {
+      "transparency": 50,
+      "chromeDifference": 98,
+      "pageDifference": 15
+    },
+    {
+      "transparency": 100,
+      "chromeDifference": 171,
+      "pageDifference": 50
+    }
+  ],
+  "fallback": {
+    "checks": [
+      "Migrates existing palette without resetting it",
+      "macOS avoids native file watches, reloads a replaced file after simulated wake and preserves dirty edits",
+      "A delayed self-save is ignored while an immediate external edit is reloaded",
+      "Windows drive image addresses survive sanitization for the controlled resolver",
+      "Relative, absolute, file URL, data, reference and HTML images decode",
+      "MathJax pipeline still renders protected formulas",
+      "Disabled and missing images show descriptive placeholders",
+      "Remote images default to zero network requests",
+      "Opt-in remote image renders",
+      "Disabling remote access prevents reload requests",
+      "Image import inserts a portable relative reference and marks dirty",
+      "Image insertion is one undo transaction",
+      "File picker imports the selected image",
+      "Pasting image data creates a PNG and Markdown reference",
+      "Dropping an actual file imports through the preload file-path bridge",
+      "Pending import never modifies the newly activated tab",
+      "Pending import preserves input in the originating document",
+      "Imported images save as ordinary Markdown",
+      "Transparent page preserves full-opacity text and custom page color",
+      "Opaque chrome endpoint",
+      "Settings persist atomically to disk",
+      "Reload restores custom appearance and document session",
+      "PDF export completes with resolved images",
+      "Print ignores custom screen colors",
+      "Accessibility forces opaque chrome without replacing saved opacity",
+      "Minimum-size layout contains the document"
+    ],
+    "error": null,
+    "platform": "darwin",
+    "electron": "44.4.5"
+  },
+  "packaged": {
+    "checks": [
+      "Migrates existing palette without resetting it",
+      "macOS avoids native file watches, reloads a replaced file after simulated wake and preserves dirty edits",
+      "A delayed self-save is ignored while an immediate external edit is reloaded",
+      "Windows drive image addresses survive sanitization for the controlled resolver",
+      "Actual NSToolbar, six native buttons and three glass groups respect accessibility",
+      "Native settings command opens NSPanel",
+      "Native toolbar inset is applied to chrome without moving document text independently",
+      "Visible tabs and sidebar have independent glass material",
+      "Relative, absolute, file URL, data, reference and HTML images decode",
+      "MathJax pipeline still renders protected formulas",
+      "Disabled and missing images show descriptive placeholders",
+      "Remote images default to zero network requests",
+      "Native Chinese search reaches renderer search and count state",
+      "Native segmented control changes document editing mode",
+      "Opt-in remote image renders",
+      "Disabling remote access prevents reload requests",
+      "Image import inserts a portable relative reference and marks dirty",
+      "Image insertion is one undo transaction",
+      "File picker imports the selected image",
+      "Pasting image data creates a PNG and Markdown reference",
+      "Dropping an actual file imports through the preload file-path bridge",
+      "Pending import never modifies the newly activated tab",
+      "Pending import preserves input in the originating document",
+      "Imported images save as ordinary Markdown",
+      "Transparent page preserves full-opacity text and custom page color",
+      "Native color wells and hex fields stay synchronized after palette changes",
+      "Opaque chrome endpoint",
+      "Settings persist atomically to disk",
+      "Reload restores custom appearance and document session",
+      "PDF export completes with resolved images",
+      "Print ignores custom screen colors",
+      "Accessibility forces opaque chrome without replacing saved opacity",
+      "Minimum-size layout contains the document"
+    ],
+    "error": null,
+    "platform": "darwin",
+    "electron": "44.4.5"
+  },
+  "executable": {
+    "passed": true,
+    "nativeUI": true,
+    "nativeError": null,
+    "palette": "ultra-violet",
+    "nativeChromeInsetTop": 52,
+    "visibleGlass": true,
+    "imageWidth": 100,
+    "math": true
+  },
+  "unit": {
+    "tests": 41,
+    "passed": 41
+  },
+  "pdfPixels": {
+    "gallery-1.png": "894d37188dfd60e4c02e27aac1ef9de88b374dbbf028c4616a646fc22aa94dc9",
+    "gallery-2.png": "c3301bb919f3b3a4634874c88bf38db2e3ec8850c274f69850fbdf8570775430",
+    "gallery-3.png": "402a8a5f09e8e70e527d919110f57aa8c2861abd27d0fb3a0eb01de1947c39cb",
+    "numbered-1.png": "1b542e90c1df48a149fb36d5327c1011618ace40a9f4b8d0da7952363a9c2bfa",
+    "showcase-1.png": "4cfd11b203cf2f71f260a8459f68a41d6daf0e67936730b8696bc2869417f1f6",
+    "showcase-2.png": "70370925a76c300433e89f37c337e2433de9b8cc3f8c751055e87b1876ac1555",
+    "transport-266-1.png": "0245e4991f5c23a00f1bdb8c59d4ab11ffcfcd8fa5b750e9edcbe3fc17d58f83",
+    "transport-266-2.png": "2ff541cd37b01b466978d3a0d79d637fc71a8c5fbc93d01894fec5952cbd2cc7",
+    "transport-266-3.png": "6e29364f84c9350b59c3c1f7bb24deeafd336049df582b4d1765065ff39f8b32",
+    "transport-266-4.png": "e676fe2a4a143fca2e50b8619999b1913eab8cfc9ae611fc59b24e8f5fa4631d",
+    "transport-266-5.png": "edfbffc679c80c7e34e28c84d51f4c96c7a06b85b3e9b51f17e78b0b59086cd7",
+    "transport-266-6.png": "a35e3012f1d75629224f399fe8ec046df8dbd57092e962c1d38b15c4fd813901",
+    "transport-266-7.png": "fd2fe45b46ead3d43f3b5a3784a663cf7b5a1560b194ac4ceda1f1e381fe75c7",
+    "transport-266-8.png": "61089994fdc838d89067f5972c960c14a5cb94209f5894a3049fb7980fd4a433",
+    "transport-266-9.png": "30474be5cc31125802ec475d1ba279031b49faac906540556687a36dcf759e1a"
+  },
+  "localZip": {
+    "file": "Formula-MD-2.3.0-arm64-local.zip",
+    "sha256": "61fdf12ab8b6b589efca5bc9deb5fe0396e85412a025b739a8ac90f65c92b237",
+    "signature": "adhoc",
+    "notarized": false
+  }
+}

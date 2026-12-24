@@ -141,5 +141,28 @@
     return output;
   }
 
-  return { escapeHtml, highlight, languageFromInfo };
+  // The highlighter emits escaped text and nested spans. Balance multi-line
+  // spans at each newline so scrolling can mount any slice independently.
+  function splitHighlight(html) {
+    const stack = [];
+    const rows = [];
+    let row = '';
+    let last = 0;
+    for (const match of html.matchAll(/<span\b[^>]*>|<\/span>|\n/g)) {
+      row += html.slice(last, match.index);
+      last = match.index + match[0].length;
+      if (match[0] === '\n') {
+        rows.push(row + '</span>'.repeat(stack.length));
+        row = stack.join('');
+      } else {
+        if (match[0] === '</span>') stack.pop();
+        else stack.push(match[0]);
+        row += match[0];
+      }
+    }
+    rows.push(row + html.slice(last));
+    return rows;
+  }
+
+  return { escapeHtml, highlight, languageFromInfo, splitHighlight };
 });

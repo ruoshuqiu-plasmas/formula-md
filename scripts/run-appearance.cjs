@@ -5,7 +5,14 @@ const path = require('node:path');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'formula-md-qa-'));
 let exitCode = 0;
 try {
-  const scripts = process.env.FORMULA_MD_QA_HOLD === '1' ? ['appearance-v2.cjs'] : ['appearance-v2.cjs', ...(process.platform === 'darwin' && process.env.FORMULA_MD_DISABLE_NATIVE !== '1' ? ['glass-native.cjs', 'titlebar-native.cjs'] : []), 'settings-startup.cjs'];
+  const reader = process.argv.includes('--reader');
+  const scripts = [reader ? 'reader-v23.cjs' : 'appearance-v2.cjs'];
+  if (!reader && process.env.FORMULA_MD_QA_HOLD !== '1') {
+    if (process.platform === 'darwin' && process.env.FORMULA_MD_DISABLE_NATIVE !== '1') {
+      scripts.push('glass-native.cjs', 'titlebar-native.cjs');
+    }
+    scripts.push('settings-startup.cjs');
+  }
   for (const script of scripts) {
     const result = spawnSync(require('electron'), [path.resolve(__dirname, '../tests', script)], {
       stdio: 'inherit', env: { ...process.env, FORMULA_MD_QA_PROFILE: profile }

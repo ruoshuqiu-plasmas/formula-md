@@ -22,6 +22,8 @@
     <script defer src="../../node_modules/@highlightjs/cdn-assets/highlight.min.js"></script>
     <script defer src="markdown-source-highlighter.js"></script>
     <script defer src="math-protector.js"></script>
+    <script defer src="typesetting.js"></script>
+    <script defer src="preview.js"></script>
     <script defer src="editor-state.js"></script>
     <script defer src="scroll-sync.js"></script>
     <script defer src="glass-effects.js"></script>
@@ -149,6 +151,7 @@
         </header>
 
         <nav id="tabBar" class="tab-bar" aria-label="打开的文档" hidden>
+          <button id="backButton" class="add-tab-button" type="button" title="返回上次阅读位置 (Alt+←)" aria-label="返回上次阅读位置" hidden>←</button>
           <div id="tabList" class="tab-list" role="tablist"></div>
           <button id="addTabButton" class="add-tab-button" type="button" title="打开文档 (⌘O)" aria-label="打开新标签页">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -215,7 +218,7 @@
           <div>
             <span id="editStatus" hidden>已保存</span>
             <span id="editStatusSeparator" class="status-separator" hidden></span>
-            <span id="renderStatus"><span class="status-dot"></span>排版完成</span>
+            <span id="renderStatus" role="status"><span class="status-dot"></span>排版完成</span>
             <span class="status-separator"></span>
             <span>UTF-8</span>
             <span class="status-separator"></span>
